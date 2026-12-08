@@ -32,9 +32,15 @@ export function checkReady(ctx) {
     if (f.isServer || f.isRoute || f.isAction) {
       for (const m of matches(code, /(?:json|send|Response\.json|NextResponse\.json|new\s+Response)\s*\(\s*(?:JSON\.stringify\(\s*)?(?:\{\s*(?:env\s*:\s*)?)?process\.env\s*[,)}]/g)) out.push(finding('ready/env-dump', { file: f, index: m.index }));
     }
+    // A command-line tool prints to the terminal of the person running it; that is output, not a log.
+    const cliOutput = /(^|\/)(cli|bin|commands?|scripts?)\//.test(f.path) || /\.command\.[cm]?[jt]s$/.test(f.path);
     for (const m of matches(code, /console\.(?:log|info|debug|warn|error)\s*\(([^;\n]*)/g)) {
+      if (cliOutput) break;
       const args = m[1];
-      if (/process\.env\s*[,)]|process\.env\.\w*(?:SECRET|KEY|TOKEN|PASSWORD)|\b(?:password|passwd|secret|apiKey|api_key|accessToken|access_token|refreshToken|privateKey|serviceRoleKey)\b(?!\s*:?\s*['"`])/i.test(args) && !/['"`][^'"`]{0,800}(?:password|secret|token)[^'"`]{0,800}['"`]\s*\)?\s*$/i.test(args)) {
+      // Variables only: words inside the message text ("Failed to reveal secret key") and properties that are not
+      // the secret itself (`apiKey.id`, `token.length`) are fine to log.
+      const vars = args.replace(/'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"/g, '""').replace(/`(?:\\.|[^`\\$]|\$(?!\{))*`/g, '""').replace(/`[^`]*`/g, (t) => (t.match(/\$\{[^}]*\}/g) || []).join(' '));
+      if (/process\.env\s*[,)]|process\.env\.\w*(?:SECRET|KEY|TOKEN|PASSWORD)|\b(?:password|passwd|secret|apiKey|api_key|accessToken|access_token|refreshToken|privateKey|serviceRoleKey)\b(?!\s*\??\.\s*(?:id|length|name|type|prefix|last4|hint|createdAt|expiresAt)\b)(?!\s*:?\s*['"`])/i.test(vars)) {
         out.push(finding('ready/secrets-in-logs', { file: f, index: m.index }));
       }
     }
@@ -46,6 +52,11 @@ export function checkReady(ctx) {
         if (/\w\s*=\s*$/.test(before) && !/^\s*(?:export\s+)?(?:const|let|var)\b/.test(line)) continue; // default parameter values (e.g. email preview props)
         // Only where it is actually used as a destination in production code.
         if (!/fetch\(|axios|got\(|ky\.|redirect|success_url|cancel_url|return_url|callback|webhook|href\s*=|location|new URL\(|baseURL|BASE_URL|API_URL|endpoint/i.test(line)) continue;
+        // `new URL(path, "http://localhost")` only uses localhost as a dummy base to parse a path.
+        if (/new\s+URL\([^,()]{1,200}(?:\([^)]*\))?[^,()]{0,40},\s*['"`]https?:\/\/(?:localhost|127\.0\.0\.1)['"`/]?\s*\)?$/.test(line.slice(0, col + 40).replace(/['"`]https?:\/\/(?:localhost|127\.0\.0\.1)[^'"`]*['"`]\s*\).*$/, (s) => s.slice(0, s.indexOf(')') + 1)))) continue;
+        // Loopback OAuth redirects for CLIs and local tools (RFC 8252) are meant to be localhost.
+        if (/^['"`]?https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):\d+\/(?:oauth\/)?callback/.test(line.slice(col - 1))) continue;
+        if (/(^|\/)[\w-]*(?:tester|dev|local)[\w-]*\.[cm]?[jt]s$/.test(f.path)) continue; // a dev helper script
         out.push(finding('ready/localhost-url', { file: f, index: m.index }));
       }
     }

@@ -62,7 +62,8 @@ create policy "p8" on orders as restrictive for all using (true);
   const res = await scan(dir);
   const names = (id) => byRule(res, id).map((f) => f.message.match(/"(p\d)"/)[1]).sort();
   assert.deepEqual(names('database/policy-allows-anyone'), ['p1', 'p2']);
-  assert.equal(byRule(res, 'database/policy-allows-anyone').find((f) => f.message.includes('"p1"')).severity, 'critical');
+  // Insert-only on a table that sounds private: anyone can create orders, but not read or change them.
+  assert.equal(byRule(res, 'database/policy-allows-anyone').find((f) => f.message.includes('"p1"')).severity, 'high');
   assert.equal(byRule(res, 'database/policy-allows-anyone').find((f) => f.message.includes('"p2"')).severity, 'high');
   assert.deepEqual(names('database/policy-any-authenticated'), ['p3']);
   assert.deepEqual(names('database/policy-user-metadata'), ['p4']);

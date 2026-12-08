@@ -161,7 +161,10 @@ export function buildChecklist(ctx, findings, options = {}, comparison = null) {
       status = 'fail';
       note = `${inHistory.length} secret(s) still in the code are also in git history (reported once, under item 2). Rotate them.`;
     }
-    if (it.n === 22 && !ran.verifyDeps && status === 'pass' && facts.packages) note = 'No unused packages found. --verify-deps also checks every package exists and is not brand new.';
+    if (it.n === 22 && ctx.truncated && status === 'pass' && facts.packages) {
+      status = 'partial';
+      note = 'The project is larger than one scan reads, so unused packages were not checked. Scan each app or package folder on its own to finish this item.';
+    } else if (it.n === 22 && !ran.verifyDeps && status === 'pass' && facts.packages) note = 'No unused packages found. --verify-deps also checks every package exists and is not brand new.';
     return { n: it.n, title: it.title, goal: it.goal, status, worst: hits.length ? worst : null, count: hits.length, rules, fixed: fixedBy.get(it.n) || 0, note };
   });
 }

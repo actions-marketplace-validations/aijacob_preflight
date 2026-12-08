@@ -1,7 +1,7 @@
 // Scan orchestration: collect files, build context, run checkers, suppress, score.
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
-import { collectFiles, stagedFiles, changedFilesSince, GIT_SAFE } from './walk.mjs';
+import { collectFiles, stagedFiles, changedFilesSince, GIT_SAFE, MAX_BYTES } from './walk.mjs';
 import { buildContext } from './context.mjs';
 import { RULES } from './rules/registry.mjs';
 import { checkSecrets } from './rules/secrets.mjs';
@@ -22,7 +22,7 @@ import { score } from './score.mjs';
 import { buildChecklist, checklistSummary, compare, loadPrevious } from './checklist.mjs';
 import { SEVERITY_RANK, sha } from './util.mjs';
 
-export const VERSION = '1.1.1';
+export const VERSION = '1.1.2';
 
 const CHECKERS = [
   ['secrets', checkSecrets],
@@ -54,7 +54,7 @@ export async function runScan(rootArg, options = {}) {
   }
 
   const { files: allFiles, git, truncated } = collectFiles(root, { ignore });
-  if (truncated) notes.push('Very large project: only the first 30,000 files were scanned.');
+  if (truncated) notes.push('Very large project: 30,000 files were scanned, chosen by importance (manifests, lockfiles, config and app code before tests, docs and assets). Scan a sub-folder to cover the rest.');
 
   // Narrow the target set for --staged / --diff while keeping full project context.
   let targets = null;
@@ -67,6 +67,12 @@ export async function runScan(rootArg, options = {}) {
   }
 
   const ctx = buildContext(root, allFiles, git, options);
+  ctx.truncated = truncated;
+  // Say what was not read, so a quiet result is never mistaken for a clean one.
+  const tooBig = ctx.files.filter((f) => !f.isLockfile && !f.isBuilt && f.lang !== 'text' && f.size > MAX_BYTES);
+  if (tooBig.length) notes.push(`${tooBig.length} file${tooBig.length > 1 ? 's are' : ' is'} larger than ${Math.round(MAX_BYTES / 1e6 * 10) / 10} MB and ${tooBig.length > 1 ? 'were' : 'was'} not scanned (usually generated or minified code): ${tooBig.slice(0, 3).map((f) => f.path).join(', ')}${tooBig.length > 3 ? ', ...' : ''}.`);
+  const unparsed = ctx.files.filter((f) => f.base === 'package.json' && !ctx.packages.some((p) => p.path === f.path) && !/(^|\/)node_modules\//.test(f.path));
+  if (unparsed.length) notes.push(`Could not parse ${unparsed.slice(0, 3).map((f) => `\`${f.path}\``).join(', ')} (invalid JSON), so dependency checks for ${unparsed.length > 1 ? 'them' : 'it'} were skipped.`);
   if (targets) {
     ctx.files = allFiles.filter((f) => targets.has(f.path));
     if (options.staged) {
@@ -137,7 +143,29 @@ export async function runScan(rootArg, options = {}) {
 
   const baselinePath = options.baseline ? resolve(options.baseline) : config.baseline ? resolve(root, config.baseline) : null;
   const baseline = options.updateBaseline ? null : loadBaseline(baselinePath);
-  const { active, suppressed, baselined } = applySuppressions(ctx, findings, config, baseline);
+  const applied = applySuppressions(ctx, findings, config, baseline);
+  const { suppressed, baselined } = applied;
+  // One pattern repeated hundreds of times in a single (often generated or minified) file is one problem:
+  // keep the first 25 per rule and file, and say how many more there are.
+  const PER_FILE = 25;
+  const groups = new Map();
+  for (const f of applied.active) {
+    if (!f.file) continue;
+    const k = `${f.ruleId}\u0000${f.file}`;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(f);
+  }
+  const dropped = new Set();
+  for (const list of groups.values()) {
+    if (list.length <= PER_FILE) continue;
+    list.sort((a, b) => (a.line || 0) - (b.line || 0));
+    const extra = list.length - PER_FILE;
+    const last = list[PER_FILE - 1];
+    last.moreInFile = extra;
+    last.message += ` (${extra} more like this in this file are not listed separately.)`;
+    for (const f of list.slice(PER_FILE)) dropped.add(f);
+  }
+  const active = dropped.size ? applied.active.filter((f) => !dropped.has(f)) : applied.active;
 
   const minSev = options.minSeverity || 'low';
   const shown = active.filter((f) => SEVERITY_RANK[f.severity] >= SEVERITY_RANK[minSev]);

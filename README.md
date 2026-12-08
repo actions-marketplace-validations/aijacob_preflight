@@ -20,7 +20,7 @@ One command finds the leaked keys, open databases and unprotected endpoints that
 ```text
 $ npx github:aijacob/preflight
 
- preflight 1.1.1  ·  my-saas
+ preflight 1.1.2  ·  my-saas
  Next.js 15.1.2 · Supabase · Stripe · OpenAI  ·  27 files  ·  0.1s  ·  205 rules
 
   CRITICAL   Supabase table without Row Level Security  database/rls-disabled
@@ -248,7 +248,7 @@ npx github:aijacob/preflight init --hook
 ```yaml
 repos:
   - repo: https://github.com/aijacob/preflight
-    rev: v1.1.1
+    rev: v1.1.2
     hooks:
       - id: preflight
 ```
@@ -318,7 +318,7 @@ Exit codes: `0` passed, `1` findings at or above `--fail-on` (default `high`), `
 
 ## Accuracy
 
-preflight is pattern-based static analysis with light data-flow tracking, plus optional live checks. Every finding has a **confidence** (high, medium, low) and low-confidence findings weigh less in the score. Provider secret patterns are prefix-anchored and checked for entropy and placeholders, and every test run generates 1,500 random fake keys to make sure none slip through. Rules were tuned against 19 real open-source projects built with Next.js, Supabase, Firebase, Express, NestJS, FastAPI, Django and Laravel.
+preflight is pattern-based static analysis with light data-flow tracking, plus optional live checks. Every finding has a **confidence** (high, medium, low) and low-confidence findings weigh less in the score. Provider secret patterns are prefix-anchored and checked for entropy and placeholders, and every test run generates 1,500 random fake keys to make sure none slip through. Rules were tuned against 31 real open-source projects built with Next.js, Remix, Supabase, Firebase, Express, NestJS, Koa, FastAPI, Django and Laravel (cal.com, Supabase, Ghost, Medusa, Twenty, Outline, Immich, NetBox, Saleor and more), with every critical and high finding checked by hand.
 
 It is not a penetration test. It catches the common, high-impact mistakes fast; business-logic flaws and complex authorization still need human review. The Fort Knox checklist covers what to look at, and for apps handling money or health data, a professional review is worth it.
 

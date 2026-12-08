@@ -47,7 +47,7 @@ const LOCKOUT = /failed_?(?:login|attempt)s?|loginAttempts|login_attempts|failed
 // A password check counts as a login only on a sign-in path, not when a signed-in user re-confirms
 // their current password (change password, delete account) or inside the hashing helper itself.
 const LOGIN_CONTEXT = /log[-_ ]?in|sign[-_ ]?in|signin|authorize|credentials|authenticat|createSession|access[-_]?token|password[-_]?grant/i;
-const NOT_LOGIN = /current_?[Pp]assword|old_?[Pp]assword|isSamePassword|same_?password|confirm\w*[Pp]assword|change_?[Pp]assword|update_?[Pp]assword|delete(?:Me|Account|_account)|re-?auth|recipient|\bpasscode|linkId|dashboardId|share/i;
+const NOT_LOGIN = /current_?[Pp]assword|old_?[Pp]assword|isSamePassword|same_?password|confirm\w*[Pp]assword|change_?[Pp]assword|update_?[Pp]assword|delete(?:Me|Account|_account)|re-?auth|email[_-]?change|change[_-]?email|deactivat|delete[_-]?user|account[_-]?delet|set[_-]?password|recipient|\bpasscode|linkId|dashboardId|share/i;
 const HELPER_FN = /^(?:verify|compare|check|validate|match|is[A-Z]\w*)\w*[Pp]assword\w*$|^[Pp]assword\w*(?:Verify|Compare|Check|Matches|Valid)\w*$|^(?:verify|compare)(?:Hash|Secret)?$/;
 function enclosingFn(code, index) {
   const before = code.slice(Math.max(0, index - 1500), index);
@@ -212,7 +212,7 @@ function passwords(ctx, out) {
     }
 
     if (f.lang === 'py' && !f.isNonProd) {
-      const verify = firstLoginCheck(f, code, /(?<!def\s{1,4})\b(?:check_password|checkpw|verify_password|check_password_hash)\(|\bpwd_context\.verify\(|\bauthenticate\(\s*request/g);
+      const verify = firstLoginCheck(f, code, /(?<!def\s{1,4})\b(?:check_password|checkpw|verify_password|check_password_hash)\(|\bpwd_context\.verify\(|(?<![\w.])authenticate\(\s*(?:request\s*=\s*)?request\s*,[^)]{0,200}\bpassword\s*=/g);
       if (verify && !pyLimiter && !RATE_LIMIT_SIGNAL.test(code) && !LOCKOUT.test(code)) {
         out.push(finding('auth/no-login-lockout', { file: f, index: verify.index, message: 'Passwords are verified with no failed-attempt counter, lockout or rate limit (django-axes, Flask-Limiter or slowapi would cover this).', matchKey: `lockout:${f.path}` }));
       }
@@ -315,7 +315,7 @@ function csrf(ctx, out, staged) {
 }
 
 // ---------------------------------------------------------------- 17. reset links
-const RESET = /reset[-_ ]?(?:password|token|link|code)|password[-_ ]?reset|forgot[-_ ]?password|resetToken|reset_token|passwordResetToken|password_reset_token|recoveryToken|recovery_token/i;
+const RESET = /reset[-_ ]?(?:password|token|link|code)|password[-_ ]?reset|forgot[-_ ]?password|resetToken|reset_token|passwordResetToken|password_reset_token|recover[-_ ]?password|password[-_ ]?recovery/i; // "recovery token" alone is often onboarding or 2FA, not password reset
 const TOKEN_GEN = /randomBytes\(|randomUUID\(|\bnanoid\(|\buuid(?:v4)?\(|\bv4\(\)|createId\(|cuid\(|token_urlsafe\(|token_hex\(|secrets\.token|Str::random\(|random_bytes\(|generateToken\w*\(|crypto\.getRandomValues/;
 const EXPIRY = /expir|expires|expiresAt|expires_at|valid_?until|\bttl\b|timedelta|Date\.now\(\)\s*\+|addMinutes|addHours|subMinutes|add\(\s*\d+\s*,\s*['"]|setMinutes|setHours|\bmaxAge\b|['"]EX['"]|\bsetex\b|\bPX\b|getTime\(\)\s*[-+]|\bcreated_?[Aa]t\b[\s\S]{0,80}(?:<|>)|PASSWORD_RESET_TIMEOUT|\bexp\s*:|Cache::(?:set|put|add|remember)\([^;]{0,300},\s*[\d(]|now\(\)->add|->expires|cache\.set\([^)]{0,300},\s*\d/i;
 const TOKEN_STORE = new RegExp(`${DB_WRITE.source}|\\.save\\(|\\.set\\(|\\.setex\\(|\\.insert\\(|\\.update\\(|->save\\(|->update\\(|->insert\\(|objects\\.create\\(|session\\.add\\(`);
@@ -409,8 +409,11 @@ function cookies(ctx, out) {
     const code = v.code;
     if (f.lang === 'js' && !f.isClient) {
       // res.cookie('session', value) / cookies().set('token', value) with no options: not HttpOnly, not Secure.
-      for (const m of matches(code, /\b(?:res|reply|response|ctx|c|cookieStore|\(?\s*await\s+cookies\(\)\s*\)?|cookies\(\))\.(?:cookie|set|setCookie)\(\s*(['"`])([\w-]{1,80})\1\s*,\s*([^()]{0,300}?(?:\([^()]{0,200}\)[^()]{0,100}?)?)\)/g)) {
+      // res.cookie / reply.setCookie / cookies().set / cookieStore.set / ctx.cookies.set. Never Hono's c.set(), which stores a context variable.
+      for (const m of matches(code, /(?:\b(?:res|reply|response)\.(?:cookie|setCookie)|\b(?:res|response|ctx)\.cookies\.set|\bcookieStore\.set|(?:\(\s*await\s+cookies\(\)\s*\)|\bcookies\(\))\.set)\(\s*(['"`])([\w-]{1,80})\1\s*,\s*([^()]{0,300}?(?:\([^()]{0,200}\)[^()]{0,100}?)?)\)/g)) {
         if (!SENSITIVE_COOKIE.test(m[2])) continue;
+        // Koa (ctx.cookies.set) defaults to httpOnly: true, and to secure on HTTPS requests.
+        if (/ctx\.cookies\.set/.test(m[0]) && !/httpOnly\s*:\s*false|secure\s*:\s*false/.test(m[3])) continue;
         const rest = m[3];
         if (/,\s*\{|,\s*\w*(?:opts|options|cookieOptions|COOKIE|config)\w*\s*$/i.test(rest) && !/,\s*\{[^}]{0,300}\}/.test(rest)) continue; // options passed by name
         const opts = rest.match(/,\s*(\{[\s\S]{0,400}\})\s*$/);
@@ -463,7 +466,7 @@ function uploads(ctx, out) {
       const typeChecked = TYPE_CHECK.test(code.replace(/\bmulter\s*\(/g, ''));
       for (const m of matches(code, /\bmulter\s*\(\s*(?:\)|\{[^}]{0,800}\})/g)) {
         if (/fileFilter/.test(m[0]) || typeChecked) continue;
-        out.push(finding('web/upload-no-type-check', { file: f, index: m.index, message: 'multer is set up without a `fileFilter`, so any file type is accepted.' }));
+        out.push(finding('web/upload-no-type-check', { file: f, index: m.index, severity: /(^|\/)admin\//.test(f.path) ? 'low' : undefined, message: `multer is set up without a \`fileFilter\`, so any file type is accepted.${/(^|\/)admin\//.test(f.path) ? ' This is an admin route, so only signed-in admins can upload.' : ''}` }));
       }
       for (const m of matches(code, /\bfileUpload\(\s*\)/g)) out.push(finding('web/upload-without-limits', { file: f, index: m.index, message: '`express-fileupload` with no `limits` accepts uploads of any size.' }));
       // Next.js route handlers / server actions reading a File from FormData.
@@ -523,9 +526,26 @@ function served(path) {
   const m = path.match(SERVED_DIR);
   return m ? path.slice(m.index + m[0].length) : path;
 }
+// A served folder is a web root: public/ or static/ next to a project manifest (or at the repo root),
+// or a www/htdocs/public_html folder that holds an index page. A database schema called "public" is not one.
+function webRoot(ctx, path) {
+  const m = path.match(SERVED_DIR);
+  if (!m) return null;
+  const root = path.slice(0, m.index + m[0].length).replace(/\/$/, '');
+  const parent = root.includes('/') ? root.slice(0, root.lastIndexOf('/')) : '';
+  if (/(^|\/)(schemas?|migrations?|supabase|sql|db|database|docs?)(\/|$)/i.test(parent)) return null;
+  const name = root.split('/').pop();
+  if (/^(public|static)$/.test(name) || name === 'web/public') {
+    const manifest = ['package.json', 'composer.json', 'Gemfile', 'pyproject.toml', 'requirements.txt', 'manage.py', 'go.mod', 'index.html'].some((b) => ctx.fileMap.has(parent ? `${parent}/${b}` : b));
+    return manifest || parent === '' ? root : null;
+  }
+  // www, wwwroot, htdocs, public_html: only when it actually serves pages.
+  return ['index.html', 'index.php', 'index.htm'].some((b) => ctx.fileMap.has(`${root}/${b}`)) ? root : null;
+}
 function publicFiles(ctx, out) {
   for (const f of ctx.files) {
     if (!SERVED_DIR.test(f.path) || /node_modules\//.test(f.path) || f.isTest) continue;
+    if (!webRoot(ctx, f.path)) continue;
     if (ctx.git.isRepo && !f.tracked && !f.untracked) continue; // gitignored: never deployed from the repo
     for (const [re, sev, label] of PUBLIC_SENSITIVE) {
       if (!re.test(f.base) && !re.test(f.path)) continue;
@@ -604,6 +624,8 @@ function rootName(spec) {
 }
 function unusedDeps(ctx, out) {
   if (!ctx.packages.length) return;
+  // When the project was too big to read every file, "nothing imports it" cannot be known.
+  if (ctx.truncated) return;
   const used = new Set();
   const take = (s) => {
     const n = rootName(s.replace(/^~|^npm:/, ''));

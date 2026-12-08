@@ -75,7 +75,8 @@ function inIgnoredDir(path) {
 function walkFs(root, extraIgnore) {
   const results = [];
   const stack = [''];
-  while (stack.length && results.length < MAX_FILES) {
+  // Read past the cap (bounded) so the truncation below can keep the most important files.
+  while (stack.length && results.length <= MAX_FILES * 3) {
     const rel = stack.pop();
     let entries;
     try {
@@ -149,7 +150,19 @@ export function collectFiles(root, { ignore = [], only = null } = {}) {
     paths = paths.filter((p) => onlySet.has(p));
   }
   const truncated = paths.length > MAX_FILES;
-  if (truncated) paths = paths.slice(0, MAX_FILES);
+  if (truncated) {
+    // Keep what matters most, not the first N in alphabetical order (that dropped a monorepo's root lockfile):
+    // manifests, lockfiles, env and infra config first, then app code, then tests, docs and examples.
+    const rank = (p) => {
+      const base = p.slice(p.lastIndexOf('/') + 1);
+      if (LOCKFILES.has(base) || /^(package\.json|composer\.json|pyproject\.toml|requirements[\w.-]*\.txt|Gemfile|go\.mod|Dockerfile[\w.-]*|\.gitignore|\.dockerignore|firebase\.json|[\w.-]*\.rules|vercel\.json|netlify\.toml|_headers|middleware\.[cm]?[jt]s|proxy\.[cm]?[jt]s|next\.config\.[cm]?[jt]s)$/i.test(base) || /^\.env|\.env$/.test(base) || /(^|\/)(docker-)?compose[\w.-]*\.ya?ml$|(^|\/)\.github\/workflows\//.test(p)) return 0;
+      if (/(^|\/)(__tests__|tests?|spec|e2e|fixtures?|docs?|examples?|samples?|stories|__mocks__|mocks?|locales?|i18n|translations?)\//i.test(p) || /\.(test|spec|stories)\.\w+$/.test(base)) return 2;
+      if (/\.(png|jpe?g|gif|svg|webp|ico|woff2?|ttf|eot|mp4|webm|mp3|wav|pdf|zip|gz|map|snap|lock)$/i.test(base)) return 3;
+      return 1 + Math.min(p.split('/').length, 12) / 100; // shallower code first
+    };
+    const keep = new Set(paths.map((p, i) => [rank(p), i, p]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, MAX_FILES).map((x) => x[2]));
+    paths = paths.filter((p) => keep.has(p));
+  }
 
   const files = [];
   for (const p of paths) {
@@ -188,14 +201,19 @@ function makeFile(path, abs, size, status) {
     isTest: /(^|\/)(__tests__|__mocks__|tests?|testing|spec|specs|e2e|cypress|playwright|fixtures?|__fixtures__|testdata|test-data|test-utils|mocks?|stories|app-tests)\//i.test(path)
       || /\.(test|spec|stories|story|e2e|cy)\.[a-z]+$/i.test(base)
       || /^(playwright|vitest|jest|cypress|karma|vite\.test)\.config\./.test(base)
-      || /^(testing|test-?utils?|test-?helpers?|test-?setup|setup-?tests?|global-?(?:setup|teardown)|testcontainers?|conftest)\.[a-z]+$/i.test(base),
+      || /^(testing|test-?utils?|test-?helpers?|test-?setup|setup-?tests?|global-?(?:setup|teardown)|testcontainers?|conftest|test-?keys?)\.[a-z]+$/i.test(base)
+      || /\.(fixture|fixtures|mock|mocks|stub|stubs)\.[a-z]+$/i.test(base)
+      || /(^|\/)(e2e|tests?|testing|integration-tests?)[-_][\w-]+\//i.test(path)
+      || /^test_\w+\.py$|_tests?\.(py|go|rb)$|_spec\.rb$|Tests?\.(php|java|kt|cs|swift)$/.test(base)
+      // Env files that configure the test suite: .env.test, .env.ci, .env.e2e (committed on purpose).
+      || /^\.env\.(test|testing|ci|e2e|spec|cypress|playwright)(\.|$)/i.test(base),
     isDoc: ['.md', '.mdx', '.txt', '.rst', '.adoc'].includes(ext),
     _content: undefined,
     _binary: undefined,
   };
   file.lang = langOf(file);
   // Code that never runs in production: tests plus seeds, scripts, examples and benchmarks.
-  file.isNonProd = file.isTest || /(^|\/)(seeds?|scripts?|examples?|example-apps?|samples?|benchmarks?|__examples__|\.github)\//i.test(path) || /(^|\/)(seed|seeds)\.[cm]?[jt]s$/.test(path);
+  file.isNonProd = file.isTest || /(^|\/)(seeds?|scripts?|examples?|example-apps?|samples?|benchmarks?|__examples__|demos?|playground|\.github|\.claude|\.cursor|\.agents?|starters?|boilerplates?|scaffolds?|generated|__generated__|\.generated)\//i.test(path) || /(^|\/)registry\/(?:default|new-york|[\w-]+)\/(?:blocks?|platform|examples?|ui)\//.test(path) || /(^|\/)(?:commands?|cli|create-[\w-]+)\/(?:[\w-]+\/)*templates?\//i.test(path) || /(^|\/)(seed|seeds|populate|seed-\w+|\w+-seed)\.[cm]?[jt]s$/.test(path) || /(^|\/)(dev|local|development)\/[^/]+\.sql$/i.test(path);
   return file;
 }
 
@@ -225,7 +243,8 @@ export function isTextCandidate(f) {
 export function readContent(f) {
   if (f._content !== undefined) return f._content;
   f._content = null;
-  if (f.size > MAX_BYTES || !isTextCandidate(f)) return null;
+  // Lockfiles of big monorepos run to tens of MB; they are only parsed for versions, never scanned line by line.
+  if (f.size > (f.isLockfile ? 64_000_000 : MAX_BYTES) || !isTextCandidate(f)) return null;
   try {
     const head = readHead(f.abs);
     if (head.includes(0)) {

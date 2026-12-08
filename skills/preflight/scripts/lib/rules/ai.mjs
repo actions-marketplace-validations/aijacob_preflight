@@ -29,7 +29,7 @@ export function checkAi(ctx) {
       }
       continue;
     }
-    const call = code.match(AI_CALL);
+    const call = v.structural.match(AI_CALL); // an AI call inside a code-sample string is not this file's call
     if (!call) continue;
     const endpoint = f.isRoute || f.isAction || f.isExpressLike;
     if (endpoint) {
@@ -53,6 +53,8 @@ export function checkAi(ctx) {
       out.push(finding('ai/no-output-cap', { file: f, index: call.index, matchKey: `cap:${f.path}` }));
     }
     for (const m of matches(code, /\bmodel\s*:\s*(?:body|req\.body|request\.body|input|data|params|payload|args)\??\.model\b|\bmodel\s*:\s*(?:searchParams|formData)\.get\(/g)) {
+      // Generic names (`payload.model` in a background task) only mean the client inside a request handler.
+      if (!/req\.body|request\.body|searchParams|formData/.test(m[0]) && !(f.isRoute || f.isAction || f.isExpressLike || /\.input\(|procedure/i.test(code))) continue;
       out.push(finding('ai/model-from-client', { file: f, index: m.index }));
     }
     const sys = /(?:role\s*:\s*['"](?:system|developer)['"]\s*,\s*content\s*:\s*`[^`]{0,800}\$\{\s*(?:body|req|request|input|params|query|searchParams|data|payload|args|messages?|prompt|userInput)\b|\bsystem\s*:\s*`[^`]{0,800}\$\{\s*(?:body|req|request|input|params|query|searchParams|data|payload|args|prompt|userInput)\b|\bsystem\s*:\s*(?:body|req\.body|input|data|payload|args)\??\.\w+|role\s*:\s*['"]system['"]\s*,\s*content\s*:\s*(?:body|req\.body|input|data|payload|args)\??\.\w+)/g;

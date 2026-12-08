@@ -2,7 +2,7 @@
 // false positives near zero; the generic rule adds entropy and name checks.
 import { defineRules, finding, matches } from './registry.mjs';
 import { view } from '../context.mjs';
-import { isPlaceholder, entropy, mask, decodeJwtPayload, sha } from '../util.mjs';
+import { isPlaceholder, isPublicByDesign, entropy, mask, decodeJwtPayload, sha } from '../util.mjs';
 
 const B = '(?<![A-Za-z0-9_-])'; // left boundary
 const E = '(?![A-Za-z0-9_-])'; // right boundary
@@ -122,16 +122,19 @@ defineRules([
 ]);
 
 const GENERIC_NAME = /(?<![A-Za-z0-9_])([A-Za-z0-9_]*?(?:secret|passwd|password|pwd|private[_-]?key|api[_-]?key|apikey|access[_-]?key|auth[_-]?token|access[_-]?token|refresh[_-]?token|client[_-]?secret|signing[_-]?key|encryption[_-]?key|master[_-]?key|admin[_-]?key|bearer[_-]?token|token)[A-Za-z0-9_]*)["']?\s*(?::|=|=>|:=)\s*(["'`])([^"'`\s]{8,200})\2/gi;
-const PUBLIC_NAME = /(publishable|public|anon|site_?key|sitekey|client_?id|recaptcha_?site|vapid_?public|measurement|tracking|analytics|pixel|gtm|ga_|mapbox_?access|firebase_?api|google_?maps)/i;
-const NON_SECRET_SUFFIX = /(name|label|field|header|url|uri|endpoint|type|types|id|ids|path|placeholder|hint|length|len|min|max|regex|pattern|prefix|suffix|env|var|ref|file|storage|cookie|param|query|key_?name|count|expiry|expires|ttl|ms|seconds|error|message|msg|title|text|description|selector|testid|route|policy|strength|visible|input|schema|column|attr|attribute|event|scope|scopes|audience|issuer|algorithm|alg|format|version|mode|status)$/i;
+const PUBLIC_NAME = /(publishable|public|anon|site_?key|sitekey|client_?id|recaptcha_?site|vapid_?public|measurement|tracking|analytics|pixel|gtm|ga_|mapbox_?access|firebase_?api|google_?maps|segment|posthog|amplitude|mixpanel|sentry_?dsn|dsn$|intercom_?app|crisp)/i;
+const NON_SECRET_SUFFIX = /(name|label|field|header|url|uri|endpoint|type|types|id|ids|path|placeholder|hint|length|len|min|max|regex|pattern|prefix|suffix|env|var|ref|file|storage|cookie|param|query|key_?name|count|expiry|expires|ttl|ms|seconds|error|message|msg|title|text|description|selector|testid|route|policy|strength|visible|input|schema|column|attr|attribute|event|scope|scopes|audience|issuer|algorithm|alg|format|version|mode|status|notification|notifications|template|templates|flag|flags|changed|reset|enabled|disabled|toggle|setting|settings|action|tool|step|tab|page|view|link|icon|option|options|tooltip|button|modal|dialog|section|state|required|rules?|validation|strategy|provider|method|kind|category|reason|code_?name|feature|model|models|hash|digest|checksum|class|identifier|uuid|guid|manager|at|on|date|time|timestamp|label_?key|storage_?key|cache_?key|query_?key|header_?key|i18n_?key|translation_?key)$/i;
 
 function generic(ctx, f, v, out) {
   if (f.isEnv || f.isDoc || f.isTest || f.isBuilt || f.isLockfile) return;
   if (!['js', 'py', 'php', 'json', 'yaml', 'toml', 'text', 'docker', 'html'].includes(f.lang)) return;
   if (f.base === 'package.json' || f.base === 'tsconfig.json' || /\.(lock|map)$/.test(f.base)) return;
   if (f.isNonProd || /(^|\/)\.github\//.test(f.path)) return; // test/CI values; provider rules still catch real keys
+  if (/(^|\/)(docs?|documentation|stories|storybook|__stories__)\//i.test(f.path) || /\.stories\.[jt]sx?$|(^|\/)[^/]*storybook[^/]*\//i.test(f.path)) return; // documentation and component showcases
   // Translation catalogs map keys like "password" to the word in each language.
   if (LOCALE_PATH.test(f.path)) return;
+  // Sample payloads, fixtures and mocks shipped as data (`hookdeck-samples.json`, `export const samples = [...]`).
+  if (/(^|\/)[^/]*(?:samples?|fixtures?|mocks?|examples?)[^/]*\.(?:json|[cm]?[jt]s)$/i.test(f.path) || /export\s+const\s+(?:samples|fixtures|mocks|examples|sample\w*)\s*(?::[^=]{1,80})?=|\bSampleRecord\b/.test(v.code)) return;
   const algolia = /algolia|docsearch/i.test(v.code);
   for (const m of matches(v.code, GENERIC_NAME)) {
     const name = m[1];
@@ -141,16 +144,39 @@ function generic(ctx, f, v, out) {
     if (algolia && /^[0-9a-f]{32}$/.test(value) && !/admin|write/i.test(name)) continue; // Algolia search-only keys are public by design
     if (inExample(v, m.index)) continue; // OpenAPI / Swagger `example:` values document the shape of a response
     if (isPlaceholderToken(value)) continue;
+    if (isPublicByDesign(value)) continue;
+    // Identifiers, not credentials: no digits, and either the value spells a secret word itself
+    // ("authemailnotificationpasswordchanged", "immich:changeToken", "org:apikey:write") or it is a
+    // multi-word camelCase / PascalCase name ("McpElicitURLMode", "frontComponentHostCommunicationApi").
+    if (/^[A-Za-z._:-]+$/.test(value) && (/password|secret|token|passwd|key/i.test(value) || /^[A-Za-z][a-z]+(?:[A-Z][a-z]*|[A-Z]+(?=[A-Z]|$)){2,}$/.test(value))) continue;
+    if (/^--[\w-]+$/.test(value)) continue; // CSS custom property names: design "tokens"
+    if (/^[a-z_]\w*(?:\.[A-Za-z_]\w*){2,}$/.test(value)) continue; // dotted module paths: django.contrib.auth.tokens.X
+    if (/^\d{6,}/.test(name)) continue; // a migration name used as a JSON key ("20250326_add_api_keys": "<checksum>")
+    // AAGUIDs and other UUID constants keyed by a PascalCase name (`OnePassword = "bada…"`) are identifiers.
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value) && (/^[A-Z][A-Za-z]*[a-z]/.test(name) || !/(secret|password|passwd|token|key|pass)$/i.test(name))) continue;
+    if (/dummy|fake|example|sample|mock|placeholder|^test|_test|test_/i.test(name)) continue;
+    // Marked as reviewed for other scanners on the same line, or explained right above it.
+    const ln = v.pos(m.index).line;
+    if (/gitleaks:allow|pragma:\s*allowlist\s+secret|NOSONAR|nosec\b|detect-secrets/i.test(v.line(ln))) continue;
+    if (/not (?:actually |really )?(?:a )?(?:real )?secret|not sensitive|public by design|safe to (?:commit|expose|share)/i.test(`${v.line(ln - 2)}\n${v.line(ln - 1)}`)) continue;
+    if (/^this\s?is\s?(?:a|an|my)?\s?(?:password|secret|key|token)/i.test(value)) continue;
     if (NON_SECRET_SUFFIX.test(name) && !/(secret|password|passwd|token|key)$/i.test(name)) continue;
     if (/^(true|false|null|none|undefined|bearer|basic|string|number|object|required|optional|text|password|hidden|new-password|current-password|one-time-code)$/i.test(value)) continue;
     if (/\$\{|#\{|\{\{|%\(/.test(value)) continue; // built at runtime, not hardcoded
     if (/^(https?:|\/|\.\/|\.\.\/|#|\$|%|@|\{|<)/.test(value) || /\.(png|jpe?g|svg|gif|webp|js|ts|css|json|html?)$/i.test(value)) continue;
     if (isPlaceholder(value)) continue;
     const isPassword = /pass|pwd/i.test(name);
+    if (isPassword && /^(postgres|root|admin|password|mysql|mariadb|redis|guest|secret|changeme)$/i.test(value)) {
+      const ln2 = v.pos(m.index).line;
+      const around = [-4, -3, -2, -1, 1, 2, 3, 4].map((d) => v.line(ln2 + d)).join('\n');
+      if (/127\.0\.0\.1|localhost|['"]db['"]|['"]postgres['"]\s*,?\s*$|github_actions|\bci\b/i.test(around)) continue; // local/CI default
+    }
     if (!isPassword && value.length < 16) continue;
     const e = entropy(value);
     if (e < (isPassword ? 2.5 : 3.5)) continue;
     if (/^[a-z]+(?:[-_.][a-z]+)+$/.test(value)) continue; // words-with-dashes identifiers
+    // Paths, routes and metric names made of words: `ai-chat/output-tokens`, `developers/apis/:apiKeyId`.
+    if (/^[\w:.-]*\/[\w:./-]*$/.test(value) && value.split(/[/:._-]+/).filter(Boolean).every((w) => /^[A-Za-z]+$/.test(w) || /^\d{1,4}$/.test(w))) continue;
     if (/^[A-Z][A-Z0-9_]+$/.test(value)) continue; // ENV_VAR_NAME constants
     if (/^django-insecure-/.test(value)) continue; // dedicated rule
     if (looksLikeProviderSecret(value)) continue; // provider rule already reports it
@@ -166,7 +192,7 @@ function generic(ctx, f, v, out) {
   }
 }
 
-const LOCALE_PATH = /(^|\/)(locales?|i18n|l10n|translations?|lang|langs|messages)\/[^/]{0,800}(\/[^/]{0,800})?\.(json|ya?ml|po|properties|ts|js)$/i;
+const LOCALE_PATH = /(^|\/)(locales?|i18n|l10n|translations?|lang|langs|messages)\/[^/]{0,800}(\/[^/]{0,800})?\.(json|ya?ml|po|properties|ts|js|php)$/i;
 
 function inExample(v, index) {
   const { line } = v.pos(index);
@@ -231,6 +257,7 @@ export function validateSecret(p, m, text) {
     const user = m[2];
     const pass = m[3];
     const host = m[4];
+    if (/YOUR[_-]|PROJECT[_-]?REF|<[^>]{1,40}>|\[[^\]]{1,40}\]|\{\{|\bxxx|(?:^|[.@-])(?:example|abc|xyz|foo|bar|dummy|fake|placeholder|your-?project|project-?ref|ref|myproject|my-project)\./i.test(`${user}@${host}`) || /\.example$|\.invalid$|^(?:my|your|the)?-?(?:db|database|postgres|pg|mysql|redis|mongo)?-?host(?:name)?$|^(?:my|your)(?:host|server|db)\w*$/i.test(host)) return { ok: false }; // documentation placeholder
     if (isPlaceholder(pass) || /^\$|^\{|^<|^\*+$|^\[/.test(pass) || /^(user|username)$/i.test(user) && /^(pass|password)$/i.test(pass)) return { ok: false };
     // A host filled in at runtime (${host}, {host}, %s) is not known to be remote; a throwaway test container is local.
     const interpolated = /^(?:\$\{|\{|%s|%\(|\$[A-Za-z_]|<)/.test(host);
@@ -244,6 +271,8 @@ export function validateSecret(p, m, text) {
     const trivial = TRIVIAL_PASSWORDS.has(pass.toLowerCase()) || sameAsUser;
     if (local && trivial) return { ok: false };
     if (local) return { ok: true, secretValue: pass, severity: 'low', confidence: 'medium', message: `Local development database credentials for \`${host}\` are committed. Harmless only if this password is never reused anywhere real.` };
+    // Cluster-internal service names (Kubernetes, Docker networks) are only reachable inside that network.
+    if (trivial && /\.svc(?:\.cluster\.local)?$|\.cluster\.local$|\.internal$|^[a-z][\w-]*$/i.test(host)) return { ok: true, secretValue: pass, severity: 'medium', confidence: 'medium', message: `A connection string for the cluster-internal host \`${host}\` uses the default password "${pass}". Only reachable inside that network, but anyone who gets in there owns the database: set a real password from a secret.` };
     if (trivial) return { ok: true, secretValue: pass, severity: 'high', message: `A connection string for remote host \`${host}\` uses the trivial password "${pass}".` };
     return { ok: true, secretValue: pass, message: `A connection string with the password for remote database host \`${host}\` is committed. Anyone with the repo can connect directly to your database.` };
   }
@@ -257,6 +286,11 @@ export function validateSecret(p, m, text) {
   }
   if (!secret) return { ok: false };
   if (p.id === 'azure-storage-key' && /AccountName=devstoreaccount1;/.test(secret)) return { ok: false }; // Azurite emulator well-known key
+  if (p.id === 'aws-access-key-id' && /EXAMPLE$/.test(secret)) return { ok: false }; // the example key ID in AWS documentation ends in EXAMPLE
+  // An access key ID alone cannot sign requests: without its secret key it names an account, it does not open one.
+  if (p.id === 'aws-access-key-id' && !/(?:secret|aws_?sk)[\w-]{0,30}["']?\s*[:=]\s*["']?[A-Za-z0-9/+]{40}(?![A-Za-z0-9/+])/i.test(text)) {
+    return { ok: true, secretValue: secret, severity: 'medium', confidence: 'medium', message: 'An AWS access key ID is committed without its secret key. On its own it cannot sign requests, but it identifies your AWS account and user: if the matching secret ever leaked too, rotate the pair.' };
+  }
   const body = p.prefix ? secret.replace(p.prefix, '') : secret.replace(/^[A-Za-z]{2,8}[_-](?:[a-z0-9]{2,8}[_-])?/, '');
   if (isPlaceholder(body)) return { ok: false };
   if (p.minEntropy && entropy(body) < p.minEntropy) return { ok: false };
@@ -315,7 +349,9 @@ export function checkSecrets(ctx) {
         let message = r.message || `${p.name} found: ${mask(secretValue)}.`;
         let severity = r.severity || p.severity;
         if (f.isTest) {
-          severity = { critical: 'high', high: 'medium', medium: 'low', low: 'low' }[severity];
+          // Test fixtures: TLS keys for a test database, connection strings for a test server.
+          // Two steps down: tests are full of fakes that only look like keys. A live-format key still shows up as medium.
+          severity = p.privateKey || p.dbUrl ? 'low' : { critical: 'medium', high: 'low', medium: 'low', low: 'low' }[severity];
           message += ' It is in a test file: if it is a real credential, rotate it; if it is a fake, consider generating it at runtime so scanners and GitHub push protection stay quiet.';
         }
         if (f.untracked) message += ' The file is not committed yet, but it is not gitignored either, so the next `git add .` will publish it.';
@@ -341,12 +377,18 @@ export function checkSecrets(ctx) {
       for (const m of matches(v.code, rx)) {
         if (PUBLIC_NAME.test(m[1])) continue;
         if (m[3].trim() === '') continue;
+        // A placeholder fallback ("dev-secret-change-me") is still the real secret whenever the env var is missing.
+        if (isPublicByDesign(m[3])) continue;
+        const weakDefault = /^(postgres|password|root|admin|secret|mysql|redis|guest|changeme|supabase_admin)$/i.test(m[3]);
         // API_KEY_PREFIX ?? "cal_" is configuration, not a secret.
         if (NON_SECRET_SUFFIX.test(m[1]) && !/(SECRET|PASSWORD|PASS|TOKEN|KEY|SALT|PEPPER)$/.test(m[1])) continue;
         out.push(finding('secrets/hardcoded-fallback', {
           file: f,
           index: m.index,
-          message: `\`process.env.${m[1]}\` falls back to a hardcoded value when unset. Anyone reading the source can forge whatever this secret protects.`,
+          severity: f.isNonProd ? 'low' : weakDefault ? 'medium' : undefined,
+          message: weakDefault
+            ? `\`process.env.${m[1]}\` falls back to the well-known default "${m[3]}" when unset. Fine for local development; make the app refuse to start without it in production.`
+            : `\`process.env.${m[1]}\` falls back to a hardcoded value when unset. Anyone reading the source can forge whatever this secret protects.`,
           snippet: redactLine(v, m.index, m[3]),
         }));
       }

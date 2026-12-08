@@ -116,6 +116,21 @@ export function buildContext(root, files, gitState, options) {
     python: ctx.python.size > 0,
   };
 
+  // ---- per-package app kind (monorepos mix SPAs, servers and libraries) ----
+  const SERVER_DEPS = ['next', 'nuxt', '@sveltejs/kit', 'astro', '@remix-run/node', '@react-router/node', 'express', 'fastify', 'hono', 'koa', '@nestjs/core', '@hapi/hapi', 'h3', 'elysia', '@trpc/server', 'firebase-admin', 'firebase-functions', '@aws-sdk/client-s3', 'pg', 'mongoose', '@prisma/client', 'drizzle-orm', 'typeorm', 'sequelize', 'bullmq', 'ioredis', 'nodemailer'];
+  const pkgKinds = ctx.packages
+    .map((p) => {
+      const deps = new Set([...Object.keys(p.json.dependencies || {}), ...Object.keys(p.json.devDependencies || {}), ...Object.keys(p.json.peerDependencies || {})]);
+      const server = SERVER_DEPS.some((d) => deps.has(d)) || !!p.json.bin;
+      return {
+        dir: p.dir,
+        spa: (deps.has('vite') || deps.has('react-scripts')) && !server,
+        mobile: (deps.has('expo') || deps.has('react-native')) && !server,
+      };
+    })
+    .sort((a, b) => b.dir.length - a.dir.length);
+  const kindOf = (path) => pkgKinds.find((k) => k.dir === '' || path === k.dir || path.startsWith(k.dir + '/')) || null;
+
   // ---- classify JS files ----
   for (const f of files) {
     f.isClient = false;
@@ -142,12 +157,18 @@ export function buildContext(root, files, gitState, options) {
     if (!f.isClient && !f.isServer && /(^|\/)app\/(.*\/)?(page|layout|template|default|loading|not-found)\.[jt]sx?$/.test(p) && ctx.has.next) {
       f.isServerComponent = true;
     }
-    if (/\b(app|router|server|api)\.(get|post|put|patch|delete|all|use)\(\s*['"`/]/.test(src) && /\b(express|fastify|hono|koa|Router)\b/.test(src)) {
+    const srcCode = src.includes('`') && /\b(app|router|server|api)\./.test(src) ? blankTemplates(src) : src;
+    if (/\b(app|router|server|api)\.(get|post|put|patch|delete|all|use)\(\s*['"`/]/.test(srcCode) && /\b(express|fastify|hono|koa|Router)\b/.test(srcCode)) {
       f.isServer = true;
       f.isExpressLike = true;
     }
-    if (ctx.has.spa && !f.isServer && /^(.*\/)?src\//.test(p)) f.isClient = true;
-    if (ctx.has.mobile && !f.isServer && /^(.*\/)?(app|src|components|screens|hooks)\//.test(p)) f.isClient = true;
+    // Browser code by app kind: decided by the file's own package, so a Vite app in a monorepo
+    // does not turn the API server's src/ into "client" code.
+    const kind = kindOf(p);
+    const spaPkg = kind ? kind.spa : ctx.has.spa;
+    const mobilePkg = kind ? kind.mobile : ctx.has.mobile;
+    if (spaPkg && !f.isServer && /^(.*\/)?src\//.test(p)) f.isClient = true;
+    if (mobilePkg && !f.isServer && /^(.*\/)?(app|src|components|screens|hooks)\//.test(p)) f.isClient = true;
     if (/\.(vue|svelte)$/.test(f.ext) && !/(^|\/)server\//.test(p)) f.isClient = true;
   }
 
@@ -207,16 +228,80 @@ function breakLongRuns(code) {
   return code.replace(LONG_RUN, (run) => run.replace(/([\w$]{256})[\w$]/g, '$1 '));
 }
 
+/**
+ * Blank out the inside of multi-line template literals (keeping newlines, so offsets and line numbers
+ * stay valid). Those are code samples, email bodies or generated files, not code this project runs.
+ * `${...}` expressions inside them are blanked too.
+ */
+export function blankTemplates(code, minLines = 3) {
+  let out = null;
+  let i = 0;
+  const n = code.length;
+  let quote = null; // ' or "
+  while (i < n) {
+    const c = code[i];
+    if (quote) {
+      if (c === '\\') i += 2;
+      else {
+        if (c === quote || c === '\n') quote = null;
+        i++;
+      }
+      continue;
+    }
+    if (c === "'" || c === '"') {
+      quote = c;
+      i++;
+      continue;
+    }
+    if (c !== '`') {
+      i++;
+      continue;
+    }
+    // Find the closing backtick, skipping escapes and nested ${ ... } (with nested templates).
+    let j = i + 1;
+    let depth = 0;
+    let lines = 0;
+    while (j < n) {
+      const d = code[j];
+      if (d === '\\') {
+        j += 2;
+        continue;
+      }
+      if (d === '\n') lines++;
+      if (depth === 0 && d === '`') break;
+      if (d === '$' && code[j + 1] === '{') {
+        depth++;
+        j += 2;
+        continue;
+      }
+      if (depth > 0 && d === '}') depth--;
+      else if (depth > 0 && d === '`') {
+        // nested template inside ${}: skip to its end
+        j++;
+        while (j < n && code[j] !== '`') j += code[j] === '\\' ? 2 : 1;
+      }
+      j++;
+    }
+    if (lines >= minLines - 1) {
+      out ??= code.split('');
+      for (let k = i + 1; k < Math.min(j, n); k++) if (out[k] !== '\n') out[k] = ' ';
+    }
+    i = j + 1;
+  }
+  return out ? out.join('') : code;
+}
+
 export function view(f) {
   if (f._view) return f._view;
   const raw = readContent(f);
   if (raw == null) return (f._view = null);
   let code = raw;
-  if (f.lang === 'js' || f.lang === 'rules') code = stripJsComments(raw);
+  if (f.isLockfile) code = raw; // parsed for versions only: no comment stripping on multi-megabyte files
+  else if (f.lang === 'js' || f.lang === 'rules') code = stripJsComments(raw);
   else if (['py', 'yaml', 'toml', 'env', 'docker'].includes(f.lang)) code = stripHashComments(raw);
   else if (f.lang === 'sql') code = stripSqlComments(raw);
   else if (f.lang === 'php') code = stripJsComments(raw);
-  code = breakLongRuns(code);
+  if (!f.isLockfile) code = breakLongRuns(code);
   const starts = lineIndex(raw);
   const lines = raw.split('\n');
   f._view = {
@@ -224,6 +309,11 @@ export function view(f) {
     code,
     lines,
     pos: (i) => posAt(starts, i),
+    // Code with multi-line template literals blanked: for "does this file run X" questions.
+    get structural() {
+      if (this._structural === undefined) this._structural = f.lang === 'js' && !f.isLockfile && code.includes('`') ? blankTemplates(code) : code;
+      return this._structural;
+    },
     line: (n) => lines[n - 1] ?? '',
     // The line around offset i, cut to `r` characters each side on huge (minified) lines.
     // Returns { text, col } where col is the 1-based column of i inside text.

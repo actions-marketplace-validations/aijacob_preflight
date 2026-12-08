@@ -1,5 +1,44 @@
 # Changelog
 
+## 1.1.2 (2026-12-09)
+
+A false-positive sweep. preflight was run against 31 real open-source apps (cal.com, dub, Ghost, Supabase, Medusa, Twenty, Outline, Immich, Formbricks, NetBox, Saleor, trigger.dev, Novu and others), and every critical, high and medium finding was checked by hand. Across the corpus, critical and high findings went from 446 (1.1.1) to 27, and every one of the 27 was confirmed real; medium findings went from 1,158 to 86. 15 new regression tests keep the code shapes that caused the false positives.
+
+Secrets
+- Identifiers are no longer read as secrets: enum values and flag names (`'authemailnotificationpasswordchanged'`, `'McpElicitURLMode'`), routes and metric names (`'developers/apis/new'`), CSS variables, dotted class paths, migration checksums, UUID constants (passkey AAGUIDs, permission ids), model names, translation files (including PHP), sample payload files and values explained as "not a secret" on the line above. `gitleaks:allow`, `pragma: allowlist secret` and `NOSONAR` on the line are honoured.
+- Public by design: Supabase publishable keys, PostHog `phc_` keys, Segment and other analytics write keys, and the local `supabase-demo` JWTs. Base64 that decodes to readable text ("This is an example...") is a placeholder.
+- A placeholder fallback (`process.env.JWT_SECRET || "dev-secret-change-me"`) is still reported: it is the real secret whenever the variable is missing. Well-known defaults such as `"postgres"` are medium.
+- Keys in test files drop two levels; test TLS keys and test connection strings are low. An AWS access key ID without its secret is medium.
+- Connection strings: documentation placeholders (`db.YOUR_PROJECT_REF.supabase.co`, `*.example`, `myhost`) are skipped; cluster-internal hosts with a default password are medium.
+
+Env files
+- `.env.test`, `.env.ci` and `.env.e2e*` are test configuration; `.env.development`, `.env.agent` and similar are development configuration. Both are low unless they hold a real provider key, which stays critical. `encrypted:` values (dotenvx) and obvious fakes are not secrets. An env file with no secrets is a low hygiene note. `.gitignore` is checked for the env files your stack actually uses.
+
+Injection
+- SQL built from internal values (table names, settings, counts) in JS, Python and PHP is one low review note per file; request data is still critical. Python taint only applies in views and request handlers, and destructuring from a bare `input`/`body` only counts inside request handlers. Names inside string literals are not variables.
+- XSS: request or URL data reaching `innerHTML`, `dangerouslySetInnerHTML`, `v-html`, `{@html}` or `mark_safe` is high; HTML whose source is not visible is one low review note per file. Icons, styles, numbers, sanitized or "safe" values and markup copied from the page are fine.
+- SSRF only counts the global `fetch` and real HTTP clients (not `dataFetcher.fetch()`), and skips browser code, dev tooling, resolver functions and URLs whose host is checked first. Path traversal skips names checked against an allowlist.
+- `eval`/`new Function`/`vm` on values that are not request data is low; literal-only `new Function(...)` is skipped. Unpickling from a local pipe or file is low.
+
+Auth and web
+- Route handlers re-exported from another module (`export { POST } from "@/modules/..."`), handlers that pass the request to an imported function, proxies and token-addressed links (`where: { oneTimePassword: token }`) are judged by the real handler. Helpers built on auth helpers (`errorAccess()` calling `parseRequest()`) count as auth. Admin areas that only render client components are a medium "check the APIs" note.
+- Cookies: names are split into words (`SIDEBAR_COOKIE_NAME` is not `sid`); CSRF tokens, "is logged in" flags and analytics ids are meant to be readable; Koa's `ctx.cookies.set` defaults to HttpOnly. `secure: false` only counts on cookies the app sets.
+- CORS credentials must be in the same options object; `origin: true` after an origin check, and development-only branches, are not reported as high.
+- TLS: loopback-only agents are skipped; certificate checks turned off only when the operator opts in (an SSL mode or "insecure" setting) are medium; dev compose files and codegen scripts are low.
+- `Math.random()` is judged by what it is stored in or the function that returns it (`resetAtUnixEpoch` and React keys are fine). OIDC `id_token` decoding in an OAuth callback is low. Email account linking for providers that verify emails is low. `$eq` queries are not NoSQL injection. The HIBP API's SHA-1 prefix is not a password hash. Stack traces only count in HTTP responses. CLI output is not a log.
+
+Database and infra
+- Supabase: `RETURNS "trigger"` (quoted) is recognised, RPCs revoked from anon are skipped, insert-only policies and RPCs are medium (high on tables that sound private), and example, seed and local dev SQL is low.
+- Docker: env files are checked against the Dockerfile's own build context and `.dockerignore` (including `*` allowlists and `.*`); localhost connection strings with throwaway credentials in `ENV` are skipped. Helm templates are not secrets files; `products.sql` is not a dump.
+- Served folders must be real web roots (`public/` or `static/` next to a manifest, or a `www/` with an index page).
+
+Robustness
+- Very large repositories keep the files that matter when the 30,000-file cap is hit (manifests, lockfiles and config first); unused-package checks are skipped and checklist item 22 is "partial" when not every file was read.
+- One pattern repeated hundreds of times in a single file is listed 25 times with a count of the rest.
+- Files over 1.5 MB that were not scanned, and `package.json` files that are not valid JSON, are named in the notes.
+- Writing a report to a path that cannot be created fails with a one-line error instead of hanging; passing a file instead of a folder is a clear error.
+- Generated folders, component registries, scaffold templates and `.claude/`/`.cursor/` folders are treated as non-production code.
+
 ## 1.1.1 (2026-12-08)
 
 Fixes from a real-world report: 13 false positives, one false negative and a misleading re-scan summary on a TypeScript pnpm workspace.

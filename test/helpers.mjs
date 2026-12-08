@@ -103,7 +103,7 @@ export function samples() {
     'supabase-secret-key': j('sb_', 'secret_', r(32)),
     'supabase-access-token': j('sb', 'p_', r(40, HEX)),
     'supabase-service-role': [b64url({ alg: 'HS256', typ: 'JWT' }), b64url({ iss: 'supabase', role: 'service_role' }), r(43)].join('.'),
-    'database-url': `postgres://app:${r(20)}@db.prod-cluster.example.com:5432/app`,
+    'database-url': `postgres://app:${r(20)}@db.prod-cluster.acme-internal.net:5432/app`,
     'azure-storage-key': j('DefaultEndpointsProtocol=https;AccountName=prodstore;', 'AccountKey=', r(86, B62 + '+/'), '=='),
     'fcm-server-key': j('AAAA', r(7), ':APA91b', r(134)),
     'sentry-token': j('sntr', 'ys_', r(80)),

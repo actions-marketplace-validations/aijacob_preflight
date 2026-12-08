@@ -20,9 +20,21 @@ const UNTRUSTED_CTX = /\$\{\{\s*(?:github\.event\.(?:issue\.(?:title|body)|pull_
 
 export function checkInfra(ctx) {
   const out = [];
-  const dockerignore = ctx.files.find((f) => f.base === '.dockerignore');
-  const ignoresEnv = dockerignore && /^\s*(?:\*\*\/)?\.env/m.test(view(dockerignore)?.raw || '');
-  const hasEnvFile = ctx.files.some((f) => f.isEnv && !/example|sample|template/i.test(f.base));
+  const dirOf = (p) => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
+  // The build context is usually the Dockerfile's folder; its .dockerignore sits there (or at the repo root).
+  const contextFor = (f) => {
+    const dir = dirOf(f.path);
+    const dockerignore = ctx.fileMap.get(dir ? `${dir}/.dockerignore` : '.dockerignore') || ctx.fileMap.get(`${f.path}.dockerignore`) || ctx.fileMap.get('.dockerignore');
+    const rules = (dockerignore && view(dockerignore)?.raw) || '';
+    const lines = rules.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+    // `*` (ignore everything, then allow a list) or `.*` / `.env*` / `**/.env*` / `*.env` all keep env files out.
+    // An env file un-ignored by name (`!.env.production`) is a deliberate choice, usually public build-time values.
+    const ignoresAll = lines.includes('*') || lines.includes('.*') || lines.includes('**/.*');
+    const ignoresEnv = ignoresAll || lines.some((l) => /^(?:\*\*\/)?\.env(?:\*|\.\*|$)|^\*\.env$|^\*\*\/\*\.env/.test(l));
+    const envs = ctx.files.filter((e) => e.isEnv && !/example|sample|template|\.dist$/i.test(e.base) && (!dir || e.path.startsWith(`${dir}/`)));
+    const leaked = ignoresEnv ? [] : envs;
+    return { dockerignore, leaked };
+  };
 
   for (const f of ctx.files) {
     const v = view(f);
@@ -31,11 +43,22 @@ export function checkInfra(ctx) {
       const code = v.code;
       for (const m of matches(code, /^[ \t]*(ENV|ARG)[ \t]+([A-Za-z_]*(?:SECRET|PASSWORD|PASSWD|TOKEN|API_KEY|APIKEY|PRIVATE_KEY|ACCESS_KEY|DATABASE_URL|CREDENTIALS)[A-Za-z_]*)(?:[ \t]*=[ \t]*|[ \t]+)(["']?)([^\s"'$]{1,800})\3/gim)) {
         if (isPlaceholder(m[4]) || m[4].length < 6) continue;
+        // A connection string for a database on localhost with throwaway credentials (a dev/test image default).
+        if (/^[a-z+]+:\/\/[^@/\s]+@(?:localhost|127\.0\.0\.1|0\.0\.0\.0)[:/]/i.test(m[4]) && /:\/\/(\w+):\1@|:\/\/\w+:(?:postgres|password|root|admin|secret|twenty|dev|test)@/i.test(m[4])) continue;
         out.push(finding('infra/dockerfile-secret', { file: f, index: m.index, message: `\`${m[1]} ${m[2]}\` has a literal value in the Dockerfile.`, snippet: `${m[1]} ${m[2]}=***` }));
       }
-      if (/^\s*(?:COPY|ADD)\s+(?:--[\w=:-]+\s+)*\.\s+/m.test(code) && hasEnvFile && !ignoresEnv) {
-        const m = code.match(/^\s*(?:COPY|ADD)\s+(?:--[\w=:-]+\s+)*\.\s+/m);
-        out.push(finding('infra/docker-copies-env', { file: f, index: m.index, message: dockerignore ? '.dockerignore exists but does not exclude .env files.' : 'There is no .dockerignore, and an .env file exists in the build context.' }));
+      const copyAll = code.match(/^\s*(?:COPY|ADD)\s+(?:--[\w=:-]+\s+)*\.\s+/m);
+      if (copyAll) {
+        const { dockerignore, leaked } = contextFor(f);
+        if (leaked.length) {
+          const names = leaked.slice(0, 3).map((e) => `\`${e.path}\``).join(', ');
+          out.push(finding('infra/docker-copies-env', {
+            file: f,
+            index: copyAll.index,
+            severity: leaked.some((e) => e.tracked === false || !ctx.git.isRepo) ? 'high' : 'medium',
+            message: `${dockerignore ? '.dockerignore does not exclude .env files' : 'There is no .dockerignore'}, so \`COPY .\` puts ${names}${leaked.length > 3 ? ' and more' : ''} into the image.`,
+          }));
+        }
       }
       const stages = code.split(/^\s*FROM\s+/im);
       const last = stages[stages.length - 1] || '';
@@ -54,11 +77,14 @@ export function checkInfra(ctx) {
     }
     if (f.lang === 'yaml' && /(^|\/)(docker-)?compose[\w.-]*\.ya?ml$/.test(f.path)) {
       const code = v.code;
+      // Compose files for local development, tests and dev containers never face the internet.
+      const devCompose = f.isNonProd || /(^|\/)\.?(devcontainer|worktree[\w-]*)\//i.test(f.path) || /compose[.-](?:[\w-]+[.-])?(?:dev|development|local|test|testing|e2e|ci|override)[.-]/i.test(f.path) || /(^|\/)(dev|development|local|test|e2e)\//i.test(f.path);
+      const devNote = devCompose ? ' This compose file is for local development or tests: fine there, never in production.' : '';
       for (const m of matches(code, /^\s*-\s*["']?(?:0\.0\.0\.0:)?(5432|3306|27017|6379|9200|5984|8086|11211|1433|26257|7687|9042)(?::\d+)?["']?\s*$/gm)) {
-        out.push(finding('infra/compose-exposed-db', { file: f, index: m.index, message: `Port ${m[1]} is published on all host interfaces.` }));
+        out.push(finding('infra/compose-exposed-db', { file: f, index: m.index, severity: devCompose ? 'low' : undefined, message: `Port ${m[1]} is published on all host interfaces.${devNote}` }));
       }
       for (const m of matches(code, /(POSTGRES_PASSWORD|MYSQL_ROOT_PASSWORD|MYSQL_PASSWORD|MONGO_INITDB_ROOT_PASSWORD|MARIADB_ROOT_PASSWORD|REDIS_PASSWORD|RABBITMQ_DEFAULT_PASS)\s*[:=]\s*["']?(postgres|password|root|admin|example|secret|changeme|123456|mysql|mongo|test|pass)["']?\s*$/gim)) {
-        out.push(finding('infra/compose-default-password', { file: f, index: m.index, message: `\`${m[1]}\` is "${m[2]}".` }));
+        out.push(finding('infra/compose-default-password', { file: f, index: m.index, severity: devCompose ? 'low' : undefined, message: `\`${m[1]}\` is "${m[2]}".${devNote}` }));
       }
     }
     if (f.lang === 'yaml' && /(^|\/)\.github\/workflows\/[^/]{1,800}\.ya?ml$/.test(f.path)) {
@@ -104,6 +130,11 @@ export function checkInfra(ctx) {
 // `echo ${{ secrets.X }}` prints to the log; `echo "...${{ secrets.X }}" > .npmrc` writes a file.
 function printsSecret(line) {
   if (!/\b(?:echo|printf)\b[^\n]{0,800}\$\{\{\s*secrets\./.test(line)) return false;
+  // `$(printf '...${{ secrets.X }}...')` builds a value for the command; nothing reaches the log.
+  const stripped = line.replace(/\$\((?:[^()]|\([^()]*\))*\)/g, '');
+  if (!/\b(?:echo|printf)\b[^\n]{0,800}\$\{\{\s*secrets\./.test(stripped)) return false;
+  // Names, not secrets: an org or image name kept in secrets for convenience.
+  if (![...line.matchAll(/\$\{\{\s*secrets\.(\w+)/g)].some((x) => !/(?:^|_)(?:NAME|ORG|ORGANIZATION|USER|USERNAME|REGISTRY|REPO|REPOSITORY|IMAGE|OWNER|NAMESPACE|PROJECT|REGION|URL|HOST|DOMAIN|EMAIL)$/i.test(x[1]))) return false;
   if (/\|\s*tee\b/.test(line)) return true;
   return !/(?<![0-9&>])>{1,2}\s*(?!&)["']?[\w.\/~$-]/.test(line.slice(line.indexOf('secrets.')));
 }

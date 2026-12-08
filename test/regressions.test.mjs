@@ -26,7 +26,7 @@ test('1. a test-container URL with an interpolated host is not a remote database
   assert.doesNotMatch(f.message, /remote/);
   cleanup(d2);
   // A literal remote host is still critical.
-  const d3 = project({ ...EXPRESS, 'src/db/connect.ts': 'const url = "postgres://app:Xr9vLq2TzW8nB4cK@db.prod.example.com:5432/app";\n' });
+  const d3 = project({ ...EXPRESS, 'src/db/connect.ts': 'const url = "postgres://app:Xr9vLq2TzW8nB4cK@db.prod.acme-internal.net:5432/app";\n' });
   assert.equal(byRule(await scan(d3), 'secrets/database-url')[0].severity, 'critical');
   cleanup(d3);
 });

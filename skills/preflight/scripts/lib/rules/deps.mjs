@@ -118,8 +118,9 @@ export function checkDeps(ctx) {
   // ---- Next.js ----
   // Every package.json that installs next (monorepos often hold several apps on different versions).
   // A lockfile version is attributed only to the package.json whose range it satisfies.
+  // A library that lists next only as a peer and dev dependency does not ship it: the app that installs it does.
   const nextDecls = ctx.packages
-    .map((p) => ({ path: p.path, range: p.json.dependencies?.next || p.json.devDependencies?.next }))
+    .map((p) => ({ path: p.path, range: p.json.dependencies?.next || (p.json.peerDependencies?.next ? null : p.json.devDependencies?.next) }))
     .filter((d) => d.range && !ctx.files.find((f) => f.path === d.path)?.isNonProd);
   const lockedNext = lockedVersions(ctx, 'next');
   const seenNext = new Set();
@@ -133,12 +134,19 @@ export function checkDeps(ctx) {
       seenNext.add(ver);
       const adv = nextAdvisories(ver, (ctx.middleware || []).length > 0);
       if (!adv) continue;
+      // Without a lockfile a caret/tilde/>= range installs the newest matching release, which may well be patched:
+      // the range only *allows* the vulnerable floor.
+      const floating = !fromLock && /^[\^~>]/.test(String(d.range).trim());
       out.push(finding('deps/vulnerable-next', {
         file,
         line: lineOfDep(file, 'next'),
-        severity: adv.severity,
-        confidence: fromLock ? 'high' : 'medium',
-        message: `next@${ver}${fromLock ? '' : ' (lowest version your package.json range allows; no lockfile found)'} is affected by: ${adv.notes.join('; ')}.`,
+        severity: floating ? 'medium' : adv.severity,
+        confidence: fromLock ? 'high' : floating ? 'low' : 'medium',
+        message: fromLock
+          ? `next@${ver} is affected by: ${adv.notes.join('; ')}.`
+          : floating
+            ? `The range "${d.range}" allows next@${ver}, which is affected by: ${adv.notes.join('; ')}. There is no lockfile here, so a fresh install picks the newest matching release; commit a lockfile and raise the minimum to a patched version so a vulnerable one can never be installed.`
+            : `next@${ver} (no lockfile found) is affected by: ${adv.notes.join('; ')}.`,
         fix: `Upgrade: \`npm install next@16\` (latest 16.x, at least 16.4.5) or \`npm install next@15.5.29\` if you must stay on 15. Advisory snapshot: ${ADVISORY_SNAPSHOT}. Next.js has a scheduled security release on 2026-12-15 that ships on the 16.5.x line, so moving to 16.5 now keeps that patch a small update. Run \`preflight --deps\` for live data.`,
         matchKey: `next@${ver}`,
       }));
@@ -168,7 +176,10 @@ export function checkDeps(ctx) {
       for (const [name, range] of Object.entries(pkg.json[field] || {})) {
         if (typeof range !== 'string') continue;
         if ((range === '*' || range === 'latest' || range.trim() === '' || range === 'x') && !localNames.has(name)) {
-          out.push(finding('deps/unpinned-version', { file: f, line: lineOfDep(f, name), message: `\`${name}\` is "${range}".`, matchKey: `${name}` }));
+          // A committed lockfile still pins what is installed; the range only decides what the next update takes.
+          const locked = ctx.lockfiles.some((l) => !l.isNonProd && (l.path.includes('/') ? pkg.path.startsWith(l.path.slice(0, l.path.lastIndexOf('/') + 1)) : true));
+          const nonProd = f?.isNonProd;
+          out.push(finding('deps/unpinned-version', { file: f, line: lineOfDep(f, name), severity: locked || nonProd ? 'low' : undefined, message: `\`${name}\` is "${range}".${locked ? ' The lockfile pins the installed version, but the next update takes whatever is newest.' : ''}`, matchKey: `${name}` }));
         }
         if (/^(git\+|git:|github:|gitlab:|bitbucket:|https?:\/\/.{0,800}\.git)/.test(range) || /^[\w-]+\/[\w.-]+(#.{0,800})?$/.test(range)) {
           if (!/#[0-9a-f]{40}$/.test(range)) out.push(finding('deps/git-dependency', { file: f, line: lineOfDep(f, name), message: `\`${name}\` comes from ${range}.`, matchKey: name }));
@@ -188,7 +199,9 @@ export function checkDeps(ctx) {
 function lineOfDep(f, name) {
   const v = f && view(f);
   if (!v) return 1;
-  let i = v.raw.indexOf(`"${name}"`);
+  // The dependency entry (`"name": "range"`), not the same word in keywords or files lists.
+  let i = v.raw.search(new RegExp(`"${name.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}"\\s*:`));
+  if (i === -1) i = v.raw.indexOf(`"${name}"`);
   if (i === -1) i = v.raw.search(new RegExp(`^\\s*${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'mi'));
   return i === -1 ? 1 : v.pos(i).line;
 }

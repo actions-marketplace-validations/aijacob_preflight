@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // preflight: pre-launch security scanner for AI-built apps.
 // Zero dependencies. Node 18+. https://github.com/aijacob/preflight
-import { writeFileSync, existsSync, mkdirSync, mkdtempSync, chmodSync, readFileSync, realpathSync } from 'node:fs';
+import { writeFileSync, existsSync, mkdirSync, mkdtempSync, chmodSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
@@ -127,23 +127,44 @@ function usage(msg) {
 
 const RENDER = { pretty: (r, o) => pretty(r, o), json, md: markdown, markdown, sarif, html };
 
+/**
+ * Write a report file, creating missing folders one level at a time (recursive mkdir can spin forever on
+ * special filesystems such as /proc). Any failure is a clear one-line error, not a stack trace.
+ */
+function writeReport(path, content) {
+  const abs = resolve(path);
+  try {
+    const missing = [];
+    let dir = dirname(abs);
+    while (!existsSync(dir)) {
+      missing.unshift(dir);
+      const up = dirname(dir);
+      if (up === dir) break;
+      dir = up;
+    }
+    for (const d of missing) mkdirSync(d);
+    writeFileSync(abs, content);
+  } catch (e) {
+    throw new Error(`Could not write ${path}: ${e.code || e.message}`);
+  }
+}
+
 function emit(result, opts) {
   const color = !opts.noColor && !process.env.NO_COLOR && process.stdout.isTTY && !opts.output;
   const fmt = opts.format || 'pretty';
   const text = RENDER[fmt](result, { color, all: opts.all, checklist: !opts.noChecklist });
   if (opts.output) {
-    writeFileSync(opts.output, fmt === 'pretty' ? text.replace(/\x1b\[[0-9;]*m/g, '') : text);
+    writeReport(opts.output, fmt === 'pretty' ? text.replace(/\x1b\[[0-9;]*m/g, '') : text);
     if (!opts.quiet) process.stderr.write(`preflight: wrote ${fmt} report to ${opts.output}\n`);
   } else if (!opts.quiet || fmt !== 'pretty') {
     process.stdout.write(text);
   }
   for (const [f, path] of opts.formats) {
-    mkdirSync(dirname(resolve(path)), { recursive: true });
-    writeFileSync(path, RENDER[f](result, { color: false, all: true }));
+    writeReport(path, RENDER[f](result, { color: false, all: true }));
     if (!opts.quiet) process.stderr.write(`preflight: wrote ${f} report to ${path}\n`);
   }
   if (opts.badge) {
-    writeFileSync(opts.badge, badgeSvg(result.score));
+    writeReport(opts.badge, badgeSvg(result.score));
     if (!opts.quiet) process.stderr.write(`preflight: wrote badge to ${opts.badge}\n  Markdown: ${badgeMarkdown(result.score)}\n`);
   }
   if (opts.quiet && fmt === 'pretty' && !opts.output) {
@@ -156,6 +177,7 @@ function emit(result, opts) {
 async function cmdScan(opts) {
   const path = opts.positional[0] || '.';
   if (!existsSync(path)) throw usage(`Path not found: ${path}`);
+  if (!statSync(path).isDirectory()) throw usage(`${path} is a file. Pass the project folder (for example \`preflight .\`).`);
   if (opts.compare && !existsSync(opts.compare)) throw usage(`--compare file not found: ${opts.compare}`);
   const result = await runScan(path, opts);
   if (opts.fix) {

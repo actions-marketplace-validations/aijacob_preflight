@@ -3,14 +3,14 @@
 import { posix } from 'node:path';
 import { defineRules, finding, matches } from './registry.mjs';
 import { view } from '../context.mjs';
-import { parseEnv } from './exposure.mjs';
+import { parseEnv, resolveImport, envFileKind } from './exposure.mjs';
 import { isEnvTemplate } from '../walk.mjs';
 import { isPlaceholder } from '../util.mjs';
 
 export const AUTH_SIGNAL = /\b(?:auth|getAuth|currentUser|getServerSession|getSession|getUser|getClaims|getToken|requireAuth\w*|requireUser\w*|requireAdmin\w*|requireSession\w*|requireRole\w*|ensureAuth\w*|ensureUser\w*|withAuth\w*|isAuthenticated|verifyToken\w*|verifyAuth\w*|verifyIdToken|verifySession\w*|verifyJwt\w*|validateRequest|validateSession\w*|validateToken\w*|jwtVerify|getKindeServerSession|withApiAuthRequired|getAccessToken|getCurrentUser\w*|getLoggedInUser\w*|checkAuth\w*|assertAuth\w*|assertUser\w*|authenticate\w*|authorize\w*|getViewer|getSessionUser\w*|hasRole|checkPermission\w*|checkRole\w*|requirePermission\w*)\s*\(|jwt\.verify\s*\(|\.auth\.(?:getUser|getClaims|getSession|api\.getSession)\s*\(|\bauth\.protect\s*\(|\.protect\s*\(\s*\)|session\??\.user|\breq\.user\b|\brequest\.user\b|locals\.(?:user|session)|ctx\.(?:user|session)|headers\(\)\.get\(\s*['"]authorization|\.headers\.get\(\s*['"]authorization|req\.headers\.authorization|req\.headers\[['"]authorization|['"]x-api-key['"]|CRON_SECRET|timingSafeEqual|protectedProcedure|authedProcedure|authActionClient|authenticatedAction|privateProcedure|\bverify\w*(?:Token|Session|Auth|Signature|Jwt|Key|Hmac|Request|Caller)\w*\s*\(|\bvalidate\w*(?:Token|Session|Auth|ApiKey)\w*\s*\(|\.get\(\s*['"]authorization['"]\s*\)|verifySignatureAppRouter|verifySignatureEdge|new\s+Receiver\s*\(|@upstash\/workflow|@upstash\/qstash\/nextjs|serveMany|unkey\.keys\.verify|verifyKey\s*\(/i;
-export const RATE_LIMIT_SIGNAL = /rate.?limit|loginAttempts|login_attempts|failedAttempts|failed_attempts|failedLogin\w*|lock(?:ed)?_?[Uu]ntil|lockout|maxAttempts|MAX_LOGIN_ATTEMPTS|ratelimit|limiter|throttle|slowDown|arcjet|@unkey|unkey\.|checkLimit|consumeLimit|quota|usage(?:Limit|Exceeded|Check)|\w*Usage\w*Exceeded|checkUsage|creditsRemaining|deductCredits|\bcredits?\b.{0,800}(?:<|<=|>=|>)|tokensRemaining|botid|turnstile|recaptcha|hcaptcha/i;
+export const RATE_LIMIT_SIGNAL = /rate.?limit|loginAttempts|login_attempts|failedAttempts|failed_attempts|failedLogin\w*|lock(?:ed)?_?[Uu]ntil|lockout|maxAttempts|MAX_LOGIN_ATTEMPTS|ratelimit|limiter|throttl|slowDown|arcjet|@unkey|unkey\.|checkLimit|consumeLimit|quota|usage(?:Limit|Exceeded|Check)|\w*Usage\w*Exceeded|checkUsage|creditsRemaining|deductCredits|\bcredits?\b.{0,800}(?:<|<=|>=|>)|tokensRemaining|botid|turnstile|recaptcha|hcaptcha/i;
 export const DB_WRITE = /\b(?:prisma|db|tx|client|ctx\.db)\.\w+\.(?:create|createMany|update|updateMany|upsert|delete|deleteMany)\s*\(|\.from\(\s*['"`][\w-]+['"`]\s*\)\s*\.(?:insert|update|upsert|delete)\s*\(|\.(?:insert|upsert)\s*\(\s*[[{\w]|\.update\s*\(\s*\{|\.delete\s*\(\s*\)|\b(?:db|tx)\s*\.\s*(?:insert|update|delete)\s*\(|\.(?:save|destroy|findByIdAndUpdate|findByIdAndDelete|findOneAndUpdate|findOneAndDelete|deleteOne|deleteMany|updateOne|updateMany|insertOne|insertMany|replaceOne|bulkWrite)\s*\(|\b(?:setDoc|updateDoc|deleteDoc|addDoc)\s*\(|\.collection\([^)]{0,800}\)\s*\.(?:add|doc\([^)]{0,800}\)\s*\.(?:set|update|delete))\s*\(|sql`\s*(?:INSERT|UPDATE|DELETE)\b|\.(?:query|execute|run)\(\s*[`'"]\s*(?:INSERT|UPDATE|DELETE)\b/i;
-const OWNERSHIP = /\b(?:userId|user_id|ownerId|owner_id|authorId|author_id|createdBy|created_by|creatorId|tenantId|tenant_id|orgId|org_id|organizationId|organization_id|teamId|team_id|workspaceId|workspace_id|accountId|account_id|memberId|uid)\b|session\??\.user\??\.id|user\??\.id\b|auth\.uid|currentUser\??\.id/;
+const OWNERSHIP = /\b(?:projectId\s*:\s*(?:workspace|project|ctx|session)|(?:workspace|project|team|org|organization|tenant|account)\??\.id\b|userId|user_id|ownerId|owner_id|authorId|author_id|createdBy|created_by|creatorId|tenantId|tenant_id|orgId|org_id|organizationId|organization_id|teamId|team_id|workspaceId|workspace_id|accountId|account_id|memberId|uid)\b|session\??\.user\??\.id|user\??\.id\b|auth\.uid|currentUser\??\.id/;
 
 defineRules([
   { id: 'auth/unprotected-mutation', category: 'auth', severity: 'high', confidence: 'medium', title: 'Endpoint changes data without checking who is calling', why: 'This handler writes to the database but has no authentication check, and no middleware protects its path. Anyone who finds the URL (it is in your client bundle) can call it directly with curl.', fix: 'Get the user at the top of the handler (`const user = await getUser()` / `auth()` / `supabase.auth.getUser()`), return 401 when missing, and scope every query to that user.', cwe: 'CWE-306' },
@@ -132,9 +132,9 @@ export function isWebhookRoute(f, code) {
 const NOT_HELPERS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS', 'default', 'handler', 'middleware', 'proxy', 'config', 'main',
   'loader', 'action', 'clientLoader', 'clientAction', 'meta', 'links', 'headers', 'generateMetadata', 'generateStaticParams', 'getServerSideProps', 'getStaticProps', 'getStaticPaths', 'load']);
 const WHO = String.raw`[\w$.?]{0,40}(?:user|session|profile|viewer|account|auth|claims|identity|member|principal|caller)[\w$.?]{0,40}`;
-const GUARD_FAIL = new RegExp(String.raw`if\s*\(\s*!\s*${WHO}\s*\)\s*\{?\s*(?:throw\b|return\s+(?:NextResponse|Response|res\b|redirect|null\b|false\b|undefined\b|new\s|unauthori|json\(|c\.json|error)|redirect\s*\(|notFound\s*\(|unauthori)|${WHO}\s*(?:\?\?|\|\|)\s*(?:throw|redirect\s*\(|unauthori|notFound\s*\()|if\s*\(\s*!\s*${WHO}\s*\)\s*\{?\s*[^}]{0,200}?\b40[13]\b`, 'i');
+const GUARD_FAIL = new RegExp(String.raw`if\s*\(\s*!\s*${WHO}\s*\)\s*\{?\s*(?:throw\b|return\s+(?:NextResponse|Response|res\b|redirect|null\b|false\b|undefined\b|new\s|unauthori|json\(|c\.json|error)|redirect\s*\(|notFound\s*\(|unauthori)|${WHO}\s*(?:\?\?|\|\|)\s*(?:throw|redirect\s*\(|unauthori|notFound\s*\()|if\s*\(\s*!\s*${WHO}\s*\)\s*\{?\s*[^}]{0,200}?(?:\b40[13]\b|unauthori[sz]ed\s*\(|forbidden\s*\()`, 'i');
 // Helper names that say what they do: get the user/session/profile, or guard on it.
-const HELPER_NAME = /auth|session|user|profile|viewer|account|member|login|guard|protect|require|ensure|verify|current|admin|permission|role|owner|access|^me$|getMe\b/i;
+const HELPER_NAME = /auth|session|user|profile|viewer|account|member|login|guard|protect|require|ensure|verify|current|admin|permission|role|owner|access|^me$|getMe\b|^parse\w*Request$|^handle\w*Request$|^get\w*Context$/i;
 export function authHelpers(ctx) {
   if (ctx._authHelpers) return ctx._authHelpers;
   const names = new Set();
@@ -152,6 +152,22 @@ export function authHelpers(ctx) {
       // It must fail when there is no user: `if (!user) throw ...`, `if (!session) redirect(...)`, `?? unauthorized()`.
       if (!GUARD_FAIL.test(body)) continue;
       names.add(name);
+    }
+  }
+  // Helpers built on helpers: `errorAccess()` calls `parseRequest()` (which rejects anonymous callers) and returns its error.
+  if (names.size) {
+    const known = new RegExp(`(?<![\\w$.])(?:${[...names].map((n) => n.replace(/\$/g, '\\$')).join('|')})\\s*\\(`);
+    for (const f of ctx.files) {
+      if (f.lang !== 'js' || f.isBuilt || f.isNonProd || f.isClient || f.isRoute) continue;
+      const code = view(f)?.code;
+      if (!code || !known.test(code)) continue;
+      for (const m of matches(code, /export\s+(?:async\s+)?function\s+([A-Za-z_$][\w$]*)|export\s+const\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?\(/g)) {
+        const name = m[1] || m[2];
+        if (names.has(name) || NOT_HELPERS.has(name) || !HELPER_NAME.test(name) || !/^[a-z_$]/.test(name)) continue;
+        const next = code.slice(m.index + 10).search(/\nexport\s/);
+        const body = code.slice(m.index, next === -1 ? Math.min(code.length, m.index + 4000) : m.index + 10 + Math.min(next, 4000));
+        if (known.test(body) && /\b(?:error|response)\b/.test(body)) names.add(name);
+      }
     }
   }
   const re = names.size ? new RegExp(`(?<![\\w$.])(?<!function\\s{1,8})(?<!function\\*\\s{0,8})(?:${[...names].map((n) => n.replace(/\$/g, '\\$')).join('|')})\\s*\\(`) : null;
@@ -187,7 +203,8 @@ export function checkAuth(ctx) {
         out.push(finding('auth/weak-secret-env', {
           file: f,
           line: e.line,
-          severity: prod ? 'high' : 'medium',
+          // Dev, test and devcontainer env files hold local-only values by design.
+          severity: prod ? 'high' : envFileKind(f.path) !== 'prod' || f.isNonProd || /(^|\/)\.devcontainer\//.test(f.path) ? 'low' : 'medium',
           message: placeholder
             ? `\`${e.key}\` is still the placeholder value. Replace it with a long random value before deploying anywhere.`
             : `\`${e.key}\` is ${val.length < 32 ? `only ${val.length} characters` : 'a well-known value'}. ${prod ? 'This file looks like production config.' : 'Make sure production uses a different, random value.'}`,
@@ -201,12 +218,56 @@ export function checkAuth(ctx) {
   return out;
 }
 
-function jsRouteChecks(ctx, f, v, code, out, mountedAuth) {
+/**
+ * A route file that only re-exports its handlers (`export { POST } from "@/modules/x/route"`, or
+ * `export const POST = forwardToApi` with an imported function): the handler code, and its auth, live in that module.
+ */
+function routeHandlerCode(ctx, f, code) {
+  if (!f.isRoute) return { code, delegated: false, proxy: false };
+  const extra = [];
+  const imported = new Map();
+  for (const m of code.matchAll(/import\s*\{([^}]{1,800})\}\s*from\s*['"]([^'"]+)['"]/g)) {
+    for (const part of m[1].split(',')) {
+      const [orig, alias] = part.trim().replace(/^type\s+/, '').split(/\s+as\s+/);
+      if (orig) imported.set((alias || orig).trim(), m[2]);
+    }
+  }
+  const specs = new Set();
+  for (const m of code.matchAll(/export\s*\{([^}]{1,800})\}\s*from\s*['"]([^'"]+)['"]/g)) if (/\b(?:GET|POST|PUT|PATCH|DELETE)\b/.test(m[1])) specs.add(m[2]);
+  for (const m of code.matchAll(/export\s*\{([^}]{1,800})\}(?!\s*from)/g)) for (const n of m[1].split(',').map((x) => x.trim().split(/\s+as\s+/)[0])) if (imported.has(n)) specs.add(imported.get(n));
+  for (const m of code.matchAll(/export\s+const\s+(?:GET|POST|PUT|PATCH|DELETE)\s*=\s*([A-Za-z_$][\w$]*)\s*;/g)) if (imported.has(m[1])) specs.add(imported.get(m[1]));
+  for (const n of ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']) if (imported.has(n)) specs.add(imported.get(n));
+  // Handlers that hand the request to an imported function (`return revalidate(req)`): that function is the handler.
+  const follow = new Set();
+  for (const [name, spec] of imported) if (new RegExp(String.raw`(?<![\w$.])${name.replace(/\$/g, '\\$')}\s*\(\s*(?:req|request|ctx|c|event)\b`).test(code)) follow.add(spec);
+  for (const spec of follow) {
+    const target = resolveImport(ctx, f.path, spec);
+    const tc = target && view(target)?.code;
+    if (tc) extra.push(tc);
+  }
+  for (const spec of specs) {
+    const target = resolveImport(ctx, f.path, spec);
+    const tc = target && view(target)?.code;
+    if (tc) extra.push(tc);
+  }
+  const proxy = /export\s+const\s+(?:GET|POST|PUT|PATCH|DELETE)\s*=\s*\w*(?:forward|proxy|passthrough|relay)\w*\s*;|(?<![\w$.])\w*(?:forward|proxy|Proxy|Forward)\w*\(\s*(?:req|request)\b|createProxy|httpProxy|http-proxy|apiProxy\w*/.test(code);
+  return { code: extra.length ? `${code}\n${extra.join('\n')}` : code, delegated: specs.size > 0 && !extra.length, proxy };
+}
+
+function jsRouteChecks(ctx, f, v, code0, out, mountedAuth) {
+  const handler = routeHandlerCode(ctx, f, code0);
+  // Handlers re-exported from a module we cannot read, and proxies to an API that does its own auth: nothing to judge here.
+  const delegated = handler.delegated || handler.proxy;
+  // Decisions (is there auth, a rate limit, a write?) use the handler module too; findings point into this file only.
+  const code = code0;
+  const full = handler.code;
   const wrapper = code.match(/export\s+const\s+(?:GET|POST|PUT|PATCH|DELETE)\s*=\s*([A-Za-z_$][\w$]*)\s*\(/);
   // Route handlers wrapped in a higher-order function (withWorkspace(...), withAuth(...), handler(...)) usually do auth there.
   const authWrapper = wrapper && /auth|session|user|workspace|admin|protect|secure|guard|require|team|org|tenant|permission|account|partner|member|api|cron|verify|signature|key|token/i.test(wrapper[1]);
-  const hasAuth = AUTH_SIGNAL.test(code) || !!authWrapper || authHelpers(ctx).calls(code);
-  const hasRate = RATE_LIMIT_SIGNAL.test(code);
+  // A record looked up by a secret from the request (a one-time token, an OTP, a signed link) is a capability check.
+  const capability = /\bwhere\s*:\s*\{[^}]{0,200}\b(?:token|oneTimePassword|otp|verificationToken|secret|hashedToken|tokenHash|token_hash|keyHash|key_hash|secretHash)\s*[:,}]/.test(full) || /\$token\b|\[token\]|params\.token\b/.test(f.path + full.slice(0, 2000));
+  const hasAuth = delegated || capability || AUTH_SIGNAL.test(full) || !!authWrapper || authHelpers(ctx).calls(full);
+  const hasRate = RATE_LIMIT_SIGNAL.test(full);
 
   // ---- Next.js route handlers / pages API / serverless functions ----
   if (f.isRoute) {
@@ -221,7 +282,7 @@ function jsRouteChecks(ctx, f, v, code, out, mountedAuth) {
     if (mutating && !webhook && !gatewayAuth && !SKIP_ROUTE.test(url) && !hasAuth) {
       const mw = middlewareProtects(ctx, url);
       if (!mw.protects) {
-        const writes = DB_WRITE.test(code);
+        const writes = DB_WRITE.test(full);
         if (writes) {
           out.push(finding('auth/unprotected-mutation', {
             file: f,
@@ -231,7 +292,7 @@ function jsRouteChecks(ctx, f, v, code, out, mountedAuth) {
             message: `\`${url}\` (${[...methods].filter((x) => x !== 'GET').join('/')}) writes to the database and never checks who is calling.`,
             matchKey: `route:${url}`,
           }));
-        } else if (!hasRate && !wrapper && !AUTH_ENDPOINT.test(url) && !/chat\.completions|\.responses\.create|\.messages\.create|\b(?:generateText|streamText|generateObject|streamObject)\s*\(|generateContent/.test(code)) {
+        } else if (!hasRate && !wrapper && !AUTH_ENDPOINT.test(url) && !/chat\.completions|\.responses\.create|\.messages\.create|\b(?:generateText|streamText|generateObject|streamObject)\s*\(|generateContent/.test(full)) {
           out.push(finding('auth/public-endpoint', {
             file: f,
             line: lineOf(v, /export\s+(?:async\s+)?function\s+(?:POST|PUT|PATCH|DELETE)|export\s+const\s+(?:POST|PUT|PATCH|DELETE)|export\s+default/) || 1,
@@ -241,7 +302,7 @@ function jsRouteChecks(ctx, f, v, code, out, mountedAuth) {
         }
       }
     }
-    if (mutating && AUTH_ENDPOINT.test(url) && !hasRate && !hasAuth && !SKIP_ROUTE.test(url.replace(/\/auth\//, '/x/'))) {
+    if (mutating && AUTH_ENDPOINT.test(url) && !hasRate && !hasAuth && !handler.delegated && !SKIP_ROUTE.test(url.replace(/\/auth\//, '/x/'))) {
       out.push(finding('auth/no-rate-limit-auth', { file: f, line: 1, message: `\`${url}\` handles credentials or codes with no visible rate limiting.`, matchKey: `rl:${url}` }));
     }
   }
@@ -291,9 +352,11 @@ function jsRouteChecks(ctx, f, v, code, out, mountedAuth) {
   const internal = /(^|\/)(cron|crons|jobs?|workers?|queues?|inngest|trigger|tasks?|webhooks?|hooks|admin|internal|migrations?)(\/|$)/i.test(f.path) || /adminProcedure|isAdmin|requireAdmin|role\s*===?\s*['"](?:admin|owner)|assertAdmin|checkRole|hasPermission|canManage|assert\w*Permission|verifySignature|CRON_SECRET/.test(code);
   const endpoint = f.isRoute || f.isAction || f.isExpressLike || /publicProcedure/.test(code);
   const selfCompare = /(?:userId|user_id|ownerId|owner_id)\s*!==?\s*(?:session|user|auth|currentUser|ctx)|(?:session|user|currentUser)\S*\.id\s*!==?\s*(?:userId|user_id|ownerId|owner_id|body)/.test(code);
-  if (!selfCompare && endpoint && !internal) {
+  // A permission check on the caller (`canUpdateTeam(auth, teamId)`) means a userId in the body names the target, not the caller.
+  const permissionCheck = /\bcan[A-Z]\w*\(\s*(?:auth|session|user|ctx|currentUser)\b|hasPermission\(|checkPermission\w*\(|authorize\w*\(|assertCan\w*\(/.test(code);
+  if (!selfCompare && endpoint && !internal && !permissionCheck) {
     const reported = new Set();
-    const idRx = /\b(?:body|req\.body|request\.body|input|payload|values|parsed|args)\??\.(userId|user_id|ownerId|owner_id|authorId|author_id|accountId|account_id|role|isAdmin|is_admin)\b|formData\.get\(\s*['"](userId|user_id|ownerId|owner_id|role|isAdmin|is_admin)['"]\s*\)/g;
+    const idRx = /\b(?:body|req\.body|request\.body|input|payload|values|parsed)\??\.(userId|user_id|ownerId|owner_id|authorId|author_id|accountId|account_id|role|isAdmin|is_admin)\b|formData\.get\(\s*['"](userId|user_id|ownerId|owner_id|role|isAdmin|is_admin)['"]\s*\)/g;
     for (const m of matches(code, idRx)) {
       const field = m[1] || m[2];
       if (reported.has(field)) continue;
@@ -335,6 +398,14 @@ function jsRouteChecks(ctx, f, v, code, out, mountedAuth) {
     const rx = /(?:\bdata\s*:\s*|(?:\b(?:prisma|db|tx|knex|collection|[A-Z]\w*|\w*Model|\w*Repo(?:sitory)?)(?:\.\w+)?|\.from\([^)]{0,800}\))\.(?:create|insert|update|upsert|insertOne|updateOne|replaceOne|findByIdAndUpdate|findOneAndUpdate|set)\(\s*(?:[^,()\n]{1,800},\s*)?)(?:\{\s*\.\.\.\s*)?(?:await\s+)?(?:req\.body|request\.body|body|input|payload|await\s+req\.json\(\)|await\s+request\.json\(\)|req\.json\(\))\s*[,})]/g;
     const rawBody = /Buffer\.isBuffer\(\s*req(?:uest)?\.body\s*\)|express\.raw\(|bodyParser\.raw\(|\braw\(\s*\{\s*type|req\.rawBody|request\.arrayBuffer\(\)/.test(code);
     for (const m of matches(code, rx)) {
+      // A bare `body` / `input` / `payload` counts only when this file binds it to the request:
+      // an object the code builds field by field (`const payload: Prisma.X = { ...(name ? { name } : {}) }`) is the safe pattern.
+      const bare = (m[0].match(/\b(body|input|payload)\s*[,})]$/) || [])[1];
+      if (bare && !/req\.body|request\.body|\.json\(\)/.test(m[0])) {
+        const fromRequest = new RegExp(String.raw`(?:const|let|var)\s+${bare}\b[^=\n]{0,120}=\s*(?:await\s+)?(?:req|request|ctx\.request|c\.req|event)\b|\{[^}]{0,300}\b${bare}\b[^}]{0,300}\}\s*=\s*(?:await\s+)?(?:req|request|ctx|c\.req|event|opts|args)\b|\.input\([^)]{0,800}\)[\s\S]{0,200}\{\s*[^}]{0,120}\b${bare}\b`).test(code);
+        const builtLocally = new RegExp(String.raw`(?:const|let|var)\s+${bare}\b[^=\n]{0,120}=\s*\{`).test(code);
+        if (builtLocally || !fromRequest) continue;
+      }
       // `data: body` only counts inside an ORM write call (prisma.x.create({ data: ... })).
       if (/^\s*data\s*:/.test(m[0]) && !/\.(?:create|createMany|update|updateMany|upsert)\s*\(\s*\{[^;]{0,400}$/.test(code.slice(Math.max(0, m.index - 400), m.index))) continue;
       if (rawBody && /req(?:uest)?\.body/.test(m[0])) continue; // a raw-body route: req.body is a Buffer, not fields
@@ -346,7 +417,9 @@ function jsRouteChecks(ctx, f, v, code, out, mountedAuth) {
   }
 
   // ---- IDOR suspicion ----
-  if (hasAuth && !OWNERSHIP.test(code) && !/createServerClient|createClient\(\s*\)|createRouteHandlerClient|createServerComponentClient/.test(code)) {
+  // Not for routes addressed by a secret token, nor admin routes that check the admin role (admins may open any record).
+  const adminOnly = /(^|[\/.])admin[\/.]/.test(f.path) && /isAdmin|requireAdmin|admin\s*\)|role\s*[!=]==?\s*['"]admin|requireUser\w*Admin|admin\w*Guard/i.test(full);
+  if (hasAuth && !capability && !adminOnly && !OWNERSHIP.test(code) && !/createServerClient|createClient\(\s*\)|createRouteHandlerClient|createServerComponentClient/.test(code)) {
     const idFromReq = /params\??\.\w*[iI]d\b|\{\s*params\s*\}|searchParams\.get\(\s*['"]\w*[iI]d['"]|req\.(?:query|params|body)\.\w*[iI]d\b|body\.\w*[iI]d\b/.test(code);
     const dbById = /where\s*:\s*\{\s*id\b|\.eq\(\s*['"]id['"]|findById(?:AndUpdate|AndDelete)?\(|\.doc\(\s*(?:params|id)|WHERE\s+id\s*=|\.findOne\(\s*\{\s*_?id\b/i;
     const m = code.match(dbById);
@@ -366,10 +439,22 @@ function jsTokenChecks(ctx, f, v, code, out) {
   for (const m of matches(code, /algorithms\s*:\s*\[[^\]]{0,800}['"]none['"]/gi)) out.push(finding('auth/jwt-alg-none', { file: f, index: m.index }));
   if (!f.isClient) {
     if (!/jwt\.verify|jwtVerify|\.verify\s*\(/.test(code)) {
-      for (const m of matches(code, /\bjwt\.decode\s*\(|\bjwtDecode\s*\(|\bdecodeJwt\s*\(/g)) out.push(finding('auth/jwt-decode-unverified', { file: f, index: m.index }));
+      // Decoding after a guard has verified the token (passport-jwt, a JwtStrategy, a verify call elsewhere) is common and fine.
+      ctx._jwtVerifiedElsewhere ??= ctx.files.some((x) => x.lang === 'js' && !x.isNonProd && /JwtStrategy|passport-jwt|jwt\.verify\s*\(|jwtVerify\s*\(|verifyToken\s*\(|AuthGuard\(\s*['"]jwt['"]|express-jwt|@nestjs\/jwt/.test(view(x)?.code || ''));
+      for (const m of matches(code, /\bjwt\.decode\s*\(|\bjwtDecode\s*\(|\bdecodeJwt\s*\(/g)) {
+        // An OIDC id_token received straight from the provider's token endpoint over TLS may be decoded without
+        // re-checking the signature (OpenID Connect Core 3.1.3.7); it never comes from the browser.
+        if (/^[^)]{0,80}\b(?:id_?token|idToken)\b/i.test(code.slice(m.index + m[0].length, m.index + m[0].length + 100)) && /oauth|oidc|openid|passport|strategy|callback|tokenset|token_?endpoint|params\.id_token/i.test(code)) {
+          out.push(finding('auth/jwt-decode-unverified', { file: f, index: m.index, severity: 'low', confidence: 'low', message: 'This decodes an OpenID Connect id_token without verifying it. That is allowed only when the token comes straight from the provider\'s token endpoint over TLS (as in an OAuth callback), never from the browser.' }));
+          continue;
+        }
+        out.push(finding('auth/jwt-decode-unverified', ctx._jwtVerifiedElsewhere
+          ? { file: f, index: m.index, severity: 'low', confidence: 'low', message: 'This decodes a JWT without verifying it. The project verifies tokens elsewhere (a guard or strategy): make sure every path that reaches this code went through that check first.' }
+          : { file: f, index: m.index }));
+      }
     }
   }
-  for (const m of matches(code, /jwt\.(?:sign|verify)\s*\([^,()]{1,800}(?:\([^)]{0,800}\))?\s*,\s*(['"`])[^'"`]{1,}\1/g)) out.push(finding('auth/hardcoded-signing-secret', { file: f, index: m.index, snippet: v.near(m.index, 120).text.replace(/(['"`])[^'"`]{3,}\1/g, "'***'").replace(/(['"`])[^'"`]*$/, "'***'").trim() }));
+  for (const m of matches(code, /jwt\.(?:sign|verify)\s*\([^,()]{1,800}(?:\([^)]{0,800}\))?\s*,\s*(['"`])(?!\$\{[^}]{1,200}\}\1)[^'"`]{1,}\1/g)) out.push(finding('auth/hardcoded-signing-secret', { file: f, index: m.index, snippet: v.near(m.index, 120).text.replace(/(['"`])[^'"`]{3,}\1/g, "'***'").replace(/(['"`])[^'"`]*$/, "'***'").trim() }));
   if (/SignJWT|jwtVerify/.test(code)) {
     for (const m of matches(code, /new\s+TextEncoder\(\)\.encode\(\s*(['"`])[^'"`]{1,}\1\s*\)/g)) out.push(finding('auth/hardcoded-signing-secret', { file: f, index: m.index, snippet: '[jose secret literal]' }));
   }
@@ -378,20 +463,37 @@ function jsTokenChecks(ctx, f, v, code, out) {
 
   for (const m of matches(code, /httpOnly\s*:\s*false/gi)) {
     const near = code.slice(Math.max(0, m.index - 300), m.index + 100);
-    const sensitiveCookie = /token|session|auth|jwt|sid|refresh|access/i.test(near);
+    // Judge by the cookie's own name when we can see it: a CSRF token, an "is logged in" flag or a list of
+    // remembered workspaces is meant to be readable by the page.
+    const named = [...code.slice(Math.max(0, m.index - 400), m.index).matchAll(/(?:\.(?:cookie|setCookie|set)\(\s*|\[\s*\w*\.?)(['"`]?)([\w.-]{2,60})\1\s*[,\]]/g)].pop();
+    const sensitiveCookie = named ? isAuthCookieName(named[2].split('.').pop()) : /token|session|auth|jwt|refresh|access/i.test(near) && !/csrf|xsrf/i.test(near + f.path);
     out.push(finding('auth/insecure-cookie', { file: f, index: m.index, severity: sensitiveCookie ? 'high' : 'low', confidence: sensitiveCookie ? 'high' : 'low', message: sensitiveCookie ? 'An auth/session cookie is set with `httpOnly: false`, so any script on the page (including injected ones) can steal it.' : 'A cookie is set with `httpOnly: false`. Fine for UI preferences (theme, locale), never for anything auth-related.' }));
   }
   for (const m of matches(code, /\bsecure\s*:\s*false/g)) {
     const near = code.slice(Math.max(0, m.index - 300), m.index + 100);
-    if (!/cookie|setCookie|serialize|session/i.test(near)) continue;
+    // Only the options of a cookie this app sets (res.cookie / cookies().set / serialize / session middleware),
+    // not a cookie editor or HTTP client cookie jar, and not a branch that only runs over plain HTTP in development.
+    if (!/\b(?:res|reply|response|ctx)\.(?:cookie|setCookie|cookies\.set)\(|cookies\(\)\.set\(|\bserialize\(|\b(?:session|cookieSession|expressSession)\(\s*\{|cookie\s*:\s*\{[^}]*$/i.test(near.slice(0, 300))) continue;
+    if (/cookie-?jar|cookieJar|CookieJar|AllModal|interceptor/i.test(f.path + near)) continue;
+    if (/NODE_ENV|isDev|isProd|https|protocol|\?\s*$/.test(code.slice(Math.max(0, m.index - 200), m.index))) continue;
     out.push(finding('auth/insecure-cookie', { file: f, index: m.index, severity: 'medium', message: 'A cookie is set with `secure: false`, so it can travel over plain HTTP. Use `secure: process.env.NODE_ENV === "production"` at minimum.' }));
   }
-  for (const m of matches(code, /document\.cookie\s*=\s*[^;\n]{0,300}(?:token|session|jwt|auth)/gi)) out.push(finding('auth/insecure-cookie', { file: f, index: m.index, message: 'An auth token is written to `document.cookie` from JavaScript, so it can never be HttpOnly.' }));
+  // Only when the cookie's own name says auth; analytics session ids (PostHog, GA) are not credentials.
+  const analytics = /posthog|analytics|telemetry|tracking|amplitude|mixpanel|segment|gtag|consent/i.test(f.path);
+  for (const m of matches(code, /document\.cookie\s*=\s*[`'"]?\s*(?:\$\{\s*)?([\w.-]{1,60})(?:\s*\})?\s*=/g)) {
+    const name = m[1];
+    if (!isAuthCookieName(name)) continue;
+    if (/is[_-]?(?:authenticated|logged[_-]?in)|logged[_-]?in|csrf|xsrf/i.test(name)) continue; // flags and CSRF tokens are meant to be readable
+    if (analytics || /^(?:ph_|_ga|_gid|ajs_|amplitude|mp_)/i.test(name)) continue;
+    out.push(finding('auth/insecure-cookie', { file: f, index: m.index, message: `An auth cookie (\`${name}\`) is written to \`document.cookie\` from JavaScript, so it can never be HttpOnly and any injected script can read it.` }));
+  }
   for (const m of matches(code, /localStorage\.setItem\(\s*(['"`])[^'"`]{0,800}(?:token|jwt|session|auth|access|refresh|apikey|api_key)[^'"`]{0,800}\1/gi)) out.push(finding('auth/token-in-localstorage', { file: f, index: m.index }));
 
   // Passwords
   for (const m of matches(code, /\b(?:user|account|row|record|found|existing|dbUser|data|result)\??\.password\s*(?:===?|!==?)\s*[\w.?]{1,120}|(?<![\w.?])[\w.?]{1,120}\s*(?:===?|!==?)\s*(?:user|account|row|record|found|existing|dbUser|data|result)\??\.password\b/g)) {
     if (f.isClient || /confirm|repeat|retype|password2|passwordAgain|verifyPassword|newPassword|currentPassword|oldPassword/i.test(m[0]) || /undefined|null|['"`]/.test(m[0])) continue;
+    // Compared with a constant (a placeholder marker, a known seed hash): a sentinel check, not a login.
+    if (/(?:===?|!==?)\s*[A-Z][A-Z0-9_]{2,}\b|\b[A-Z][A-Z0-9_]{2,}\s*(?:===?|!==?)|HASH|PLACEHOLDER/.test(m[0])) continue;
     out.push(finding('auth/plaintext-password', { file: f, index: m.index, message: 'A password is compared with `===` against a stored value, which means passwords are stored in plain text.' }));
   }
   const hashes = /bcrypt|argon2|scrypt|pbkdf2|hashPassword|hashSync|\bhash\s*\(|Bun\.password|createHash/.test(code);
@@ -408,19 +510,39 @@ function jsTokenChecks(ctx, f, v, code, out) {
     // Code only (comments stripped): "no need to add salts like with passwords" is not a password hash.
     const near = code.split('\n').slice(Math.max(0, ln - 4), ln + 3).join('\n');
     if (/api.?key|apikey|token|webhook|checksum|etag|digest\(\s*['"]base64|fingerprint/i.test(near) && !/\bpassword\b/i.test(near.replace(/['"`][^'"`\n]{0,800}['"`]/g, ''))) continue;
+    if (/hibp|pwned|haveibeenpwned|k-?anonymity|range\//i.test(code)) continue; // the breached-password API is queried by SHA-1 prefix by design
     if (/pass(word|wd)?/i.test(near)) out.push(finding('auth/weak-password-hash', { file: f, index: m.index, message: `Passwords are hashed with ${m[1].toUpperCase()}.` }));
   }
   for (const m of matches(code, /Math\.random\(\)/g)) {
     const line = v.near(m.index, 200).text;
-    if (/token|secret|password|passwd|otp|nonce|salt|reset|invite|verif|api_?key|session|coupon|voucher|referral/i.test(line) && !/color|animation|delay|duration|position|width|height|opacity|rotate|jitter|backoff|retry|sample|shuffle|placeholder|mock|fake|demo/i.test(line)) {
+    // Judge by what the value is stored in (`const otp = ...`, `token: ...`), not by any word on the line (`resetAtUnixEpoch`).
+    const before = code.slice(Math.max(0, m.index - 160), m.index);
+    let target = (before.match(/(?:(?:const|let|var)\s+|\b)([A-Za-z_$][\w$]*)\s*(?::\s*[\w<>| ]+)?\s*[:=]\s*[^;=\n]*$/) || [])[1] || '';
+    // `return Math.random()...` inside `function makeResetToken()`: the function name says what it is.
+    if (!target && /return\s+[^;\n]*$/.test(before)) {
+      const fn = [...code.slice(Math.max(0, m.index - 400), m.index).matchAll(/function\s+([A-Za-z_$][\w$]*)|([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?\([^)]*\)\s*=>/g)].pop();
+      target = fn ? fn[1] || fn[2] : '';
+    }
+    const words = target.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase();
+    const secretName = /\b(?:token|secret|password|passwd|otp|pin|salt|reset ?token|invite|verification|verify|code|api ?key|apikey|(?:secret|private|access|signing|encryption|license|activation) ?key|session|coupon|voucher|referral|nonce|csrf|state)\b/.test(words);
+    if (/nonce|state/.test(words) && (f.isClient || /(^|\/)components?\//.test(f.path))) continue; // a UI re-render nonce, not a cryptographic one
+    if (secretName && !/color|animation|delay|duration|position|width|height|opacity|rotate|jitter|backoff|retry|sample|shuffle|placeholder|mock|fake|demo/i.test(line)) {
       out.push(finding('auth/insecure-random', { file: f, index: m.index }));
     }
   }
-  for (const m of matches(code, /allowDangerousEmailAccountLinking\s*:\s*true/g)) out.push(finding('auth/dangerous-account-linking', { file: f, index: m.index }));
+  for (const m of matches(code, /allowDangerousEmailAccountLinking\s*:\s*true/g)) {
+    // Providers that only hand out verified email addresses make linking by email reasonable (Auth.js documents this).
+    const provider = [...code.slice(Math.max(0, m.index - 600), m.index).matchAll(/\b(\w+?)(?:Provider)?\s*\(\s*\{|\bid\s*:\s*['"`]([\w-]+)['"`]/g)].pop();
+    const name = provider ? provider[1] || provider[2] : '';
+    const verifies = /^(?:Google|Apple|AzureAD|AzureADB2C|MicrosoftEntraID|Okta|Auth0|Keycloak|Cognito|WorkOS|google|apple|azure-ad|microsoft-entra-id|okta|auth0|keycloak|cognito|workos)$/.test(name);
+    out.push(finding('auth/dangerous-account-linking', { file: f, index: m.index, severity: verifies ? 'low' : undefined, message: verifies ? `Email account linking is enabled for ${name}, which only issues verified email addresses. Reasonable; keep it off for providers that do not verify emails.` : undefined }));
+  }
 }
 
 function pyChecks(ctx, f, v, code, out) {
-  for (const m of matches(code, /@csrf_exempt\b/g)) out.push(finding('auth/csrf-exempt', { file: f, index: m.index }));
+  // Views authenticated by a token header (API keys, bearer tokens) do not use cookies, so CSRF does not apply.
+  const tokenAuth = /authenticator\.authenticate|TokenAuthentication|authentication_classes|HTTP_AUTHORIZATION|Authorization['"]\]|get_authorization_header|Bearer/.test(code);
+  for (const m of matches(code, /@csrf_exempt\b/g)) out.push(finding('auth/csrf-exempt', { file: f, index: m.index, severity: tokenAuth ? 'low' : undefined, message: tokenAuth ? '`@csrf_exempt` on a view that authenticates with a token header. Fine as long as it never falls back to the session cookie.' : undefined }));
   const lines = v.lines;
   for (const m of matches(code, /@(?:\w+)\.(post|put|patch|delete)\(\s*['"]([^'"]{0,800})['"]|@(?:\w+)\.route\(\s*['"]([^'"]{0,800})['"][^)]{0,800}methods\s*=\s*\[[^\]]{0,800}(?:POST|PUT|PATCH|DELETE)/g)) {
     const ln = v.pos(m.index).line;
@@ -430,6 +552,9 @@ function pyChecks(ctx, f, v, code, out) {
     if (!/\.(?:add|commit|delete|insert|insert_one|update_one|delete_one|update|save|create|execute)\(|session\.(?:add|delete|commit)/.test(scope)) continue;
     const path = m[2] || m[3];
     if (/webhook|login|signup|register|token|health/i.test(path)) continue;
+    // A router module that the app only mounts in local development (`if settings.ENVIRONMENT == "local": include_router(private.router)`).
+    const mod = f.base.replace(/\.py$/, '');
+    if (ctx.files.some((x) => x.lang === 'py' && new RegExp(String.raw`if\s+[^\n]{0,120}(?:local|debug|dev|development|testing)[^\n]{0,40}:\s*\n\s+[^\n]{0,80}include_router\(\s*${mod}\.router`, 'i').test(view(x)?.code || ''))) continue;
     out.push(finding('auth/python-route-unprotected', { file: f, index: m.index, message: `\`${(m[1] || 'POST').toUpperCase()} ${path}\` writes data with no visible auth dependency or decorator.`, matchKey: `py:${path}` }));
   }
 }
@@ -489,7 +614,20 @@ function adminChecks(ctx, out) {
       if (ROLE.test(c)) roleCheck = true;
     }
     const first = list[0];
-    if (!serverAuth) {
+    // Pages that render no data on the server (client components that call APIs) leak nothing by themselves:
+    // the APIs are what must check the role, and those are checked route by route.
+    const inArea = [...list, ...related.map((p) => ctx.fileMap.get(p)).filter(Boolean)].filter((x) => x.path.includes(`${root}/`) || x.path.startsWith(root));
+    const serverData = inArea.some((x) => !x.isClient && /\bprisma\b|\bdb\.|supabase|\bsql`|\bfetch\(|\.findMany\(|\.findUnique\(|\.query\(|getServerSideProps|cookies\(\)|headers\(\)/.test(view(x)?.code || ''));
+    // Every page just renders a client component (which loads its data from APIs in the browser).
+    const uiOnly = list.every((p) => [...(view(p)?.code || '').matchAll(/import\s+[^'"]{1,200}\s+from\s+['"]([^'"]+)['"]/g)].some((im) => resolveImport(ctx, p.path, im[1])?.isClient));
+    if (!serverAuth && !serverData && uiOnly && !clientGuard) {
+      out.push(finding('auth/client-only-guard', {
+        file: first,
+        line: 1,
+        message: `The admin area at \`${url}\` renders no data on the server and has no server-side check; any guard is in browser code. Make sure every API it calls checks the admin role.`,
+        matchKey: `admin:${root}`,
+      }));
+    } else if (!serverAuth) {
       out.push(finding(clientGuard ? 'auth/client-only-guard' : 'auth/admin-unprotected', {
         file: first,
         line: 1,
@@ -522,4 +660,10 @@ function nestWhitelist(ctx) {
     ctx._nestWhitelist = ctx.files.some((f) => f.lang === 'js' && !f.isNonProd && /ValidationPipe\s*\(\s*\{[^}]{0,800}whitelist\s*:\s*true/.test(view(f)?.code || ''));
   }
   return ctx._nestWhitelist;
+}
+
+/** A cookie name that holds a credential: split into words, so `sidebar_state` is not `sid`. */
+export function isAuthCookieName(name) {
+  const words = String(name).replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  return words.some((w) => ['token', 'jwt', 'auth', 'sid', 'sess', 'session', 'sessionid', 'accesstoken', 'refreshtoken', 'idtoken', 'authtoken', 'bearer'].includes(w));
 }

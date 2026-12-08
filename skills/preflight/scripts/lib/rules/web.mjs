@@ -38,9 +38,28 @@ export function checkWeb(ctx) {
       const credentials = /credentials\s*:\s*true|Allow-Credentials['"]?\s*[:,]\s*['"]?true|allow_credentials\s*=\s*True|CORS_ALLOW_CREDENTIALS\s*=\s*True|supports_credentials\s*=\s*True/i.test(code);
       const wildcard = [...matches(code, /\borigin\s*:\s*(?:['"]\*['"]|true\b|\(\s*\w*\s*,\s*(?:callback|cb)\s*\)\s*=>\s*(?:callback|cb)\(\s*null\s*,\s*true\s*\))|Access-Control-Allow-Origin['"]?\s*[:,]\s*['"]\*['"]|allow_origins\s*=\s*\[\s*['"]\*['"]\s*\]|CORS_(?:ALLOW_ALL_ORIGINS|ORIGIN_ALLOW_ALL)\s*=\s*True|origins\s*=\s*['"]\*['"]/g)];
       const reflect = [...matches(code, /Access-Control-Allow-Origin['"]?\s*[:,]\s*(?:req|request)\.headers(?:\.get\(\s*['"]origin['"]\s*\)|\.origin|\[['"]origin['"]\])/gi)];
+      // `origin: true` is how per-request CORS is applied after the code has checked the origin itself.
+      const checksOrigin = /function\s+\w*(?:allowed|valid|trusted|whitelisted|permitted)\w*origin|is(?:Allowed|Valid|Trusted)Origin\s*\(|allowedOrigins?\.(?:includes|has|some|indexOf)|(?:white|allow)list\w*\.(?:includes|has|some|indexOf)/i.test(code);
       for (const m of [...wildcard, ...reflect]) {
-        const both = credentials || reflect.includes(m);
-        out.push(finding(both ? 'web/cors-credentials-any-origin' : 'web/cors-any-origin', { file: f, index: m.index, severity: !both && /CORS_ALLOW_ALL|CORS_ORIGIN_ALLOW_ALL/.test(m[0]) ? 'medium' : undefined }));
+        const isReflect = reflect.includes(m);
+        if (/^origin\s*:\s*true/.test(m[0]) && checksOrigin) continue;
+        // Credentials count only when they sit in the same options object (JS), or anywhere in a settings file.
+        let creds = credentials;
+        if (f.lang === 'js' && credentials) {
+          const open = code.lastIndexOf('{', m.index);
+          const close = code.indexOf('}', m.index);
+          creds = open !== -1 && close !== -1 && /credentials\s*:\s*true/.test(code.slice(open, close));
+        }
+        const both = creds || isReflect;
+        // A branch that only runs in development (`} else {` after an `if (isProduction)` with a real allowlist).
+        const before = code.slice(Math.max(0, m.index - 600), m.index);
+        const devOnly = /development settings|\bisDev(?:elopment)?\b|NODE_ENV\s*[!=]==?\s*['"](?:development|dev)['"]|DEBUG\b/.test(before.slice(-300)) || (/\bisProd(?:uction)?\b|NODE_ENV\s*===\s*['"]production['"]/.test(before) && /\}\s*else\s*\{[^{}]{0,200}$/.test(before));
+        out.push(finding(both ? 'web/cors-credentials-any-origin' : 'web/cors-any-origin', {
+          file: f,
+          index: m.index,
+          severity: devOnly ? 'low' : !both && /CORS_ALLOW_ALL|CORS_ORIGIN_ALLOW_ALL/.test(m[0]) ? 'medium' : undefined,
+          message: devOnly ? 'CORS allows any origin in the development branch of this config. Fine locally; make sure production always takes the allowlist branch.' : undefined,
+        }));
       }
       if (f.lang === 'js' && /\bcors\(\s*\)/.test(code)) {
         const m = code.match(/\bcors\(\s*\)/);
@@ -71,7 +90,9 @@ export function checkWeb(ctx) {
       for (const m of matches(code, /\bverify\s*=\s*False\b/g)) out.push(finding('web/tls-verification-disabled', { file: f, index: m.index }));
     }
     if (f.isEnv && f.tracked) {
-      for (const m of matches(v.raw, /^(?:FLASK_DEBUG\s*=\s*(?:1|true)|DJANGO_DEBUG\s*=\s*(?:1|true|True)|APP_DEBUG\s*=\s*true)\s*$/gim)) out.push(finding('web/debug-mode', { file: f, index: m.index, severity: 'medium' }));
+      // In .env.example / .env.development the debug flag is the local default developers copy, not production config.
+      const localTemplate = /example|sample|template|dist|development|local|dev\b|test/i.test(f.base);
+      for (const m of matches(v.raw, /^(?:FLASK_DEBUG\s*=\s*(?:1|true)|DJANGO_DEBUG\s*=\s*(?:1|true|True)|APP_DEBUG\s*=\s*true)\s*$/gim)) out.push(finding('web/debug-mode', { file: f, index: m.index, severity: localTemplate ? 'low' : 'medium', message: localTemplate ? 'Debug mode is on in this template/development env file. Fine locally; make sure production sets it to false.' : undefined }));
     }
     if (f.lang === 'php') {
       for (const m of matches(code, /ini_set\(\s*['"]display_errors['"]\s*,\s*['"]?(?:1|on|true)/gi)) out.push(finding('web/debug-mode', { file: f, index: m.index, severity: 'medium', message: 'PHP `display_errors` is enabled in code.' }));
@@ -79,18 +100,42 @@ export function checkWeb(ctx) {
     }
 
     if (f.lang === 'js' || f.isEnv || f.lang === 'yaml' || f.lang === 'docker') {
-      for (const m of matches(code, /NODE_TLS_REJECT_UNAUTHORIZED['"]?\s*[=:]\s*['"]?0/g)) out.push(finding('web/tls-verification-disabled', { file: f, index: m.index, message: '`NODE_TLS_REJECT_UNAUTHORIZED=0` disables certificate checks for every HTTPS call the process makes.' }));
+      // Dev-only places: a development compose file, a dev env file, codegen/build tooling.
+      const devOnly = /(^|\/)[^/]*\.(?:dev|development|local|test|e2e)\.[^/]*$|(^|\/)(?:docker-)?compose[.-](?:dev|development|local|test|e2e)[^/]*$|(^|\/)(codegen[^/]*|[^/]*\.config)\.[cm]?[jt]s$|(^|\/)scripts?\//i.test(f.path);
+      for (const m of matches(code, /NODE_TLS_REJECT_UNAUTHORIZED['"]?\s*[=:]\s*['"]?0/g)) out.push(finding('web/tls-verification-disabled', { file: f, index: m.index, severity: devOnly ? 'low' : undefined, message: `\`NODE_TLS_REJECT_UNAUTHORIZED=0\` disables certificate checks for every HTTPS call the process makes.${devOnly ? ' This file looks development-only: fine locally, never in production.' : ''}` }));
     }
     if (f.lang === 'js') {
       for (const m of matches(code, /rejectUnauthorized\s*:\s*false/g)) {
         const near = code.slice(Math.max(0, m.index - 200), m.index);
-        const db = /ssl\s*:\s*\{?\s*$|postgres|pg|pool|database|sequelize|knex|drizzle|prisma|mysql|redis/i.test(near);
-        out.push(finding('web/tls-verification-disabled', { file: f, index: m.index, severity: db ? 'medium' : 'high', message: db ? 'Database connection with `rejectUnauthorized: false`: encrypted, but the server certificate is never checked.' : undefined }));
+        const wide = code.slice(Math.max(0, m.index - 300), m.index);
+        if (/isLoopback|isLocalhost|localhost|127\.0\.0\.1/.test(near.slice(-150))) continue; // only for a server on this machine
+        const db = /ssl\s*:\s*\{?\s*$|postgres|\bpg\b|pool|database|sequelize|knex|drizzle|prisma|mysql|redis/i.test(near) || /(^|\/)[^/]*(?:postgres|\bpg|database|prisma|sequelize|knex|mysql|redis|db)[^/]*$/i.test(f.path);
+        // Only when the operator asks for it: an sslmode/sslaccept value, an "insecure" option, a non-TLS SMTP setting.
+        const optIn = /case\s+['"`][^'"`]*(?:invalid|insecure|no[-_]?verify|allow|prefer|require)[^'"`]*['"`]\s*:|ssl_?mode|sslaccept|insecure|allow_?invalid|accept_?invalid|skip_?verif|self_?signed|selfSigned|SMTP_SECURE|ignoreTLS|TLS_REJECT|tlsInsecure/i.test(wide);
+        const tooling = /(^|\/)(codegen[^/]*|[^/]*\.config)\.[cm]?[jt]s$|(^|\/)scripts?\//i.test(f.path);
+        out.push(finding('web/tls-verification-disabled', {
+          file: f,
+          index: m.index,
+          severity: tooling ? 'low' : optIn ? 'medium' : db ? 'medium' : 'high',
+          confidence: optIn ? 'medium' : undefined,
+          message: optIn
+            ? 'Certificate checks are turned off when the operator configures this connection that way (an SSL mode or "insecure" setting). Document it, and default to verifying certificates.'
+            : db ? 'Database connection with `rejectUnauthorized: false`: encrypted, but the server certificate is never checked.' : undefined,
+        }));
       }
-      for (const m of matches(code, /(?:json|send|end|Response\.json|NextResponse\.json|status\(\d+\)\.json)\s*\([^;]{0,800}\b(?:err|error|e|ex|exception)\??\.stack\b/g)) out.push(finding('web/stack-trace-leak', { file: f, index: m.index }));
+      // HTTP responses only: an IPC message to a parent process (`sender.send(...)`) is not sent to a client.
+      for (const m of matches(code, /(?:\b(?:res|reply|response|ctx|c)\.(?:json|send|end)|\.status\(\d+\)\.(?:json|send)|\bResponse\.json|\bNextResponse\.json|\bnew\s+Response|\bjson)\s*\([^;]{0,800}\b(?:err|error|e|ex|exception)\??\.stack\b/g)) {
+        if (/NODE_ENV\s*[!=]==?\s*['"](?:development|production)['"]|isDev(?:elopment)?\b|\bdev\s*\?/.test(code.slice(Math.max(0, m.index - 300), m.index + 300))) continue; // only in development
+        out.push(finding('web/stack-trace-leak', { file: f, index: m.index }));
+      }
       for (const m of matches(code, /introspection\s*:\s*true/g)) out.push(finding('web/graphql-introspection', { file: f, index: m.index }));
       for (const m of matches(code, /\b(?:fetch|axios\.\w+|got|ky)\s*\(\s*['"`]http:\/\/(?!localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|host\.docker\.internal|[\w-]+:\d|[\w-]+\/)/g)) out.push(finding('web/insecure-http', { file: f, index: m.index }));
-      for (const m of matches(code, /\bmulter\s*\(\s*(?:\)|\{(?![^}]{0,800}limits)[^}]{0,800}\})/g)) out.push(finding('web/upload-without-limits', { file: f, index: m.index }));
+      // Size checked after upload (`file.size > MAX`), or an admin-only route: a lesser concern.
+      const sizeChecked = /\.size\s*>|maxFileSize|MAX_\w*SIZE|fileSize\s*[:>]|limits\s*[:=]/.test(code);
+      for (const m of matches(code, /\bmulter\s*\(\s*(?:\)|\{(?![^}]{0,800}limits)[^}]{0,800}\})/g)) {
+        if (sizeChecked) continue;
+        out.push(finding('web/upload-without-limits', { file: f, index: m.index, severity: /(^|\/)admin\//.test(f.path) ? 'low' : undefined }));
+      }
       for (const m of matches(code, /\bformidable\s*\(\s*(?:\)|\{(?![^}]{0,800}maxFileSize)[^}]{0,800}\})/g)) out.push(finding('web/upload-without-limits', { file: f, index: m.index, severity: 'low' }));
     }
   }

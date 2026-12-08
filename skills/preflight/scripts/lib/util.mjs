@@ -63,6 +63,33 @@ export function isPlaceholder(value) {
   if (/(.)\1{7,}/.test(v)) return true;
   const stars = (v.match(/[*•]/g) || []).length;
   if (stars / v.length > 0.3) return true;
+  if (/d[o0]n[o0]?t[-_ ]?use|do[-_ ]?not[-_ ]?use|not[-_ ]?for[-_ ]?production|insecure[-_ ]?default/i.test(v)) return true;
+  // Base64 of a sentence ("This is an example of ...") wrapped as a secret.
+  const b64 = v.replace(/^[A-Za-z]{2,10}_/, '');
+  if (/^[A-Za-z0-9+/]{16,}={0,2}$/.test(b64)) {
+    try {
+      const text = Buffer.from(b64, 'base64').toString('latin1');
+      const printable = (text.match(/[\x20-\x7e]/g) || []).length / Math.max(1, text.length);
+      if (printable > 0.95 && /\b(this is|example|sample|placeholder|dummy|fake|test|not a real|changeme|secret|loopback|webhook|signing)\b/i.test(text)) return true;
+      // Random key bytes are never mostly letters and spaces; readable decoded text means a hand-written fake.
+      const letters = (text.match(/[A-Za-z ]/g) || []).length / Math.max(1, text.length);
+      if (printable > 0.98 && letters > 0.8 && text.length >= 12) return true;
+    } catch {
+      /* not base64 */
+    }
+  }
+  return false;
+}
+
+/** Values that are public or well known by design: publishable keys and the local Supabase demo keys. */
+export function isPublicByDesign(value) {
+  const v = String(value || '').trim();
+  if (/^(?:sb_publishable_|pk_(?:live|test)_|phc_|NEXT_PUBLIC_)/.test(v)) return true; // phc_: PostHog project keys are public
+  if (/^eyJ[\w-]+\.eyJ[\w-]+\.[\w-]+$/.test(v)) {
+    const payload = decodeJwtPayload(v);
+    if (payload && payload.iss === 'supabase-demo') return true;
+    if (payload && payload.role === 'anon') return true;
+  }
   return false;
 }
 

@@ -203,6 +203,14 @@ export function checkDatabase(ctx) {
   const sqlFiles = ctx.files.filter((f) => f.lang === 'sql' && !f.isTest).sort((a, b) => a.path.localeCompare(b.path));
   const anyAuthUid = sqlFiles.some((f) => /auth\.uid\(\)/.test(view(f)?.code || ''));
   if (sqlFiles.length && (ctx.has.supabase || anyAuthUid)) checkSupabaseSql(ctx, sqlFiles, out);
+  // Example apps, seeds and local dev data ship nowhere: still worth knowing, never a launch blocker.
+  for (const fnd of out) {
+    const file = ctx.fileMap.get(fnd.file);
+    if (file?.isNonProd && fnd.severity !== 'low' && fnd.severity !== 'info') {
+      fnd.severity = 'low';
+      fnd.message += ' (In example or development code: fix it if this code is copied into a real project.)';
+    }
+  }
   checkFirebase(ctx, out);
   return out;
 }
@@ -283,12 +291,22 @@ function checkSupabaseSql(ctx, sqlFiles, out) {
         const body = low;
         const writes = /\b(insert\s+into|update\s+[\w."]+\s+set|delete\s+from)\b/.test(body);
         const checksCaller = AUTH_REF.test(body);
-        const trigger = /returns\s+trigger/.test(outer);
+        const trigger = /returns\s+"?trigger"?/.test(outer);
+        const revoked = sqlFiles.some((g) => new RegExp(`revoke\\s+(?:all|execute)[^;]{0,200}?function\\s+(?:"?public"?\\.)?"?${t.name}"?\\b[^;]{0,200}?from\\s+[^;]{0,80}\\banon\\b`, 'i').test(view(g)?.code || ''));
+        const insertOnly = writes && !/\b(update\s+[\w."]+\s+set|delete\s+from)\b/.test(body) && !/insert\s+into\s+"?auth"?\./.test(body);
         if (!/\bset\s+search_path\b/.test(outer)) {
           out.push(finding('database/security-definer-function', { file: f, index: st.index, message: `Function \`${t.name}\` is SECURITY DEFINER without \`set search_path\`.`, matchKey: `fn:${t.name}` }));
         }
-        if (writes && !checksCaller && !trigger) {
-          out.push(finding('database/definer-rpc-writes', { file: f, index: st.index, message: `\`public.${t.name}()\` runs as its owner, writes data, and never checks auth.uid(). Anyone with your anon key can call it via \`supabase.rpc('${t.name}')\`.`, matchKey: `rpc:${t.name}` }));
+        if (writes && !checksCaller && !trigger && !revoked) {
+          out.push(finding('database/definer-rpc-writes', {
+            file: f,
+            index: st.index,
+            severity: insertOnly ? 'medium' : undefined,
+            message: insertOnly
+              ? `\`public.${t.name}()\` runs as its owner and inserts rows without checking auth.uid(). Anyone with your anon key can call it via \`supabase.rpc('${t.name}')\`. Fine for a public form; add rate limiting, and revoke EXECUTE from anon if only signed-in users should submit.`
+              : `\`public.${t.name}()\` runs as its owner, writes data, and never checks auth.uid(). Anyone with your anon key can call it via \`supabase.rpc('${t.name}')\`.`,
+            matchKey: `rpc:${t.name}`,
+          }));
         }
         continue;
       }
@@ -344,12 +362,17 @@ function checkSupabaseSql(ctx, sqlFiles, out) {
       const label = `Policy "${p.name}" (${p.cmd.toUpperCase()} on \`${fq}\`, to ${p.roles.join(', ')})`;
       if (write) {
         if (always || (!refsAuth && !customFn)) {
+          // INSERT-only: callers can add rows but not read, change or delete anyone else's. Fine for public
+          // forms (feedback, contact, sign-up lists); a spam and storage-abuse risk, not a data breach.
+          const insertOnly = p.cmd === 'insert';
           out.push(finding('database/policy-allows-anyone', {
             file: p.file,
             index: p.index,
-            severity: anonymous ? 'critical' : 'high',
+            severity: insertOnly ? (/order|payment|invoice|transaction|subscription|user|profile|account|member|role|admin|credit|balance|wallet/i.test(t.name) ? (anonymous ? 'high' : 'medium') : anonymous ? 'medium' : 'low') : anonymous ? 'critical' : 'high',
             confidence: always ? 'high' : 'medium',
-            message: `${label} ${always ? 'is `true`' : 'never checks the user'}: ${anonymous ? 'anyone, logged in or not,' : 'any signed-in user'} can ${p.cmd === 'all' ? 'read and write' : p.cmd} ${t.schema === 'storage' ? 'files' : 'any row'}.`,
+            message: insertOnly
+              ? `${label} lets ${anonymous ? 'anyone, logged in or not,' : 'any signed-in user'} ${t.schema === 'storage' ? 'upload files' : 'insert rows'} without checking who they are. They cannot read or change existing ${t.schema === 'storage' ? 'files' : 'rows'} through this policy. Fine for a public form; add rate limiting or a captcha, and if rows have an owner column, check \`(select auth.uid()) = user_id\` so nobody can create rows as someone else.`
+              : `${label} ${always ? 'is `true`' : 'never checks the user'}: ${anonymous ? 'anyone, logged in or not,' : 'any signed-in user'} can ${p.cmd === 'all' ? 'read and write' : p.cmd} ${t.schema === 'storage' ? 'files' : 'any row'}.`,
             matchKey: `pol:${fq}:${p.name}`,
           }));
         } else if (onlyLoggedIn) {

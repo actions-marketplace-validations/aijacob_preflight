@@ -58,8 +58,8 @@ test('firebase web api key is low severity, other google keys medium', () => {
 test('local dev database credentials are low; remote trivial password is high', () => {
   const pw = r(12);
   assert.equal(scanTextForSecrets(`postgres://app:${pw}@localhost:5432/app`)[0].severity, 'low');
-  assert.equal(scanTextForSecrets('postgres://app:admin@db.example.com:5432/app')[0].severity, 'high');
-  assert.equal(scanTextForSecrets(`postgres://app:${pw}@db.example.com:5432/app`)[0].severity, 'critical');
+  assert.equal(scanTextForSecrets('postgres://app:admin@db.acme-internal.net:5432/app')[0].severity, 'high');
+  assert.equal(scanTextForSecrets(`postgres://app:${pw}@db.acme-internal.net:5432/app`)[0].severity, 'critical');
 });
 
 test('mask never reveals the secret', () => {

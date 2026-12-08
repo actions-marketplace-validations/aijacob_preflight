@@ -105,7 +105,7 @@ export function isSensitiveName(key) {
   return SENSITIVE_NAME.test(bare) && !PUBLIC_OK.test(bare);
 }
 
-function resolveImport(ctx, fromPath, spec) {
+export function resolveImport(ctx, fromPath, spec) {
   let base;
   if (spec.startsWith('./') || spec.startsWith('../')) base = posix.normalize(posix.join(posix.dirname(fromPath), spec));
   else if (spec.startsWith('@/') || spec.startsWith('~/')) base = spec.slice(2);
@@ -120,7 +120,37 @@ function resolveImport(ctx, fromPath, spec) {
   return null;
 }
 
-const PRIVILEGED = /(SERVICE_ROLE|service_role|sb_secret_|firebase-admin|STRIPE_SECRET_KEY|new\s+Stripe\(\s*process\.env\.(?!NEXT_PUBLIC)|SUPABASE_SECRET_KEY)/;
+// A module holds privileged credentials when it reads them (or imports an admin SDK), not when it merely
+// mentions the words, e.g. an analytics event typed `keyType: 'legacy_service_role'`.
+const PRIVILEGED = /(?:process\.env\.|import\.meta\.env\.|env\.get\(\s*['"]|getenv\(\s*['"])[A-Z0-9_]*(?:SERVICE_ROLE|SECRET_KEY)|\bsb_secret_[\w-]{10,}|from\s+['"]firebase-admin(?:\/[\w-]+)?['"]|require\(\s*['"]firebase-admin['"]|new\s+Stripe\(\s*process\.env\.(?!NEXT_PUBLIC)/;
+
+/** Values that look secret by name but are public, encrypted or fake by construction. */
+export function isHarmlessEnvValue(value) {
+  const v = String(value || '').trim().replace(/^['"]|['"]$/g, '');
+  if (!v) return true;
+  if (/^encrypted:/.test(v)) return true; // dotenvx: encrypted at rest, meant to be committed
+  if (/"apiKey"\s*:\s*"AIza[\w-]{30,}"/.test(v) && /"(?:authDomain|projectId|appId)"/.test(v)) return true; // Firebase web config: public by design
+  if (/^eyJ/.test(v)) {
+    try {
+      const payload = JSON.parse(Buffer.from(v.split('.')[1] || '', 'base64url').toString('utf8'));
+      if (payload && payload.iss === 'supabase-demo') return true; // the well-known local `supabase start` keys
+    } catch {
+      /* not a JWT */
+    }
+  }
+  if (/(?:^|[^a-z])(example|sample|test[-_]?(?:secret|key|token|password))(?:[^a-z]|$)/i.test(v) || /fake|dummy|placeholder|changeme|change[-_]?me|not[-_]?a[-_]?real|notreal|insecure/i.test(v)) return true;
+  // Obvious stand-ins: "123", "abc", "SG.123", "xxx".
+  return /^(?:[A-Za-z]{0,3}[._-])?(?:1234?5?6?7?8?9?0?|abc(?:123)?|x{3,}|test|fake)$/i.test(v);
+}
+
+/** What kind of environment a committed env file configures, from its name and folder. */
+export function envFileKind(path) {
+  const base = path.split('/').pop().toLowerCase();
+  if (/(^|\/)(tests?|__tests__|e2e|cypress|playwright|fixtures?|spec)\//i.test(path) || /\.(test|testing|ci|e2e|spec|cypress|playwright)([.-]|$)/.test(base)) return 'test';
+  // .env.local is NOT here: it is where Next.js and Vite keep a developer's real keys.
+  if (/\.(development|dev|agent|docker|sample|demo|preview)(\.|$)/.test(base)) return 'dev';
+  return 'prod';
+}
 
 export function checkExposure(ctx) {
   const out = [];
@@ -138,16 +168,18 @@ export function checkExposure(ctx) {
       const prefix = publicPrefix(e.key);
       if (!prefix) continue;
       envNamesSeen.add(e.key);
+      if (isHarmlessEnvValue(e.value) && e.value) continue;
       const hits = e.value ? scanTextForSecrets(e.value) : [];
       const sensitive = isSensitiveName(e.key);
       if (!hits.length && !sensitive) continue;
+      const kind = envFileKind(f.path);
       const hasValue = e.value && !isPlaceholder(e.value);
       const what = hits.length ? hits[0].name : 'a secret (by its name)';
       out.push(finding('exposure/public-env-secret', {
         file: f,
         line: e.line,
         // A real value is a leak; an empty template entry is a naming problem that becomes one on deploy.
-        severity: hits.length || (hasValue && !template) ? 'critical' : hasValue ? 'high' : 'medium',
+        severity: kind === 'test' ? 'low' : kind === 'dev' && !hits.length ? 'low' : hits.length || (hasValue && !template) ? 'critical' : hasValue ? 'high' : template ? 'low' : 'medium',
         confidence: hits.length ? 'high' : 'medium',
         message: `\`${e.key}\` holds ${what}, and the ${prefix} prefix bundles it into client JavaScript${hasValue ? ` (value ${mask(e.value)})` : ''}.`,
         snippet: `${e.key}=${e.value ? mask(e.value) : ''}`,
@@ -158,16 +190,22 @@ export function checkExposure(ctx) {
     if (template) continue;
     // Committed / unignored real env files.
     const bareKey = (k) => k.replace(new RegExp(`^(${PUBLIC_PREFIXES.join('|')})`), '');
-    const secretish = entries.filter((e) => e.value && (scanTextForSecrets(e.value).length > 0
+    const secretish = entries.filter((e) => e.value && !isHarmlessEnvValue(e.value) && (scanTextForSecrets(e.value).length > 0
       || (!isPlaceholder(e.value) && !PUBLIC_OK.test(bareKey(e.key)) && (isSensitiveName(e.key) || /KEY|TOKEN|SECRET|PASS/i.test(e.key)))));
+    const kind = envFileKind(f.path);
     if (f.tracked) {
+      // Test and CI env files are committed on purpose; dev files usually hold local-only values.
+      const providerHit = secretish.some((e) => scanTextForSecrets(e.value).some((h) => h.severity === 'critical'));
+      // No secrets in it: a hygiene note, not a leak.
+      const severity = !secretish.length ? 'low' : (kind === 'test' || kind === 'dev') && !providerHit ? 'low' : 'critical';
       out.push(finding('exposure/env-file-committed', {
         file: f,
         line: 1,
-        severity: secretish.length ? 'critical' : 'medium',
+        severity,
+        confidence: secretish.length && kind !== 'prod' ? 'medium' : 'high',
         message: secretish.length
-          ? `\`${f.path}\` is committed with ${secretish.length} secret-looking value(s): ${secretish.slice(0, 5).map((e) => e.key).join(', ')}${secretish.length > 5 ? ', ...' : ''}.`
-          : `\`${f.path}\` is committed. It has no obvious secrets today, but it trains everyone to put the next secret in a tracked file.`,
+          ? `\`${f.path}\` is committed with ${secretish.length} secret-looking value(s): ${secretish.slice(0, 5).map((e) => e.key).join(', ')}${secretish.length > 5 ? ', ...' : ''}.${kind === 'test' ? ' It is test configuration, which is normal to commit: just make sure none of these values work anywhere real.' : kind === 'dev' ? ' It looks like local development configuration: make sure none of these values are used in production.' : ''}`
+          : `\`${f.path}\` is committed. It has no obvious secrets today${kind === 'prod' ? ', but it trains everyone to put the next secret in a tracked file' : ''}.`,
         snippet: f.path,
         matchKey: f.path,
       }));
@@ -187,9 +225,15 @@ export function checkExposure(ctx) {
   if (ctx.git.isRepo && !ctx.options.staged) {
     // Frameworks like Next.js allow committing a defaults-only `.env`, so `.env.local` is the
     // file that must always be ignored. A plain `.env` with secrets is caught by the rules above.
-    if (!isGitIgnored(ctx.root, '.env.local')) {
-      const plainToo = !isGitIgnored(ctx.root, '.env');
-      out.push(finding('exposure/gitignore-missing-env', { path: '.gitignore', message: `.gitignore does not ignore \`.env.local\`${plainToo ? ' or `.env`' : ''}, the files where local secrets usually live.`, matchKey: 'gitignore-env' }));
+    // Only the files this stack actually reads: `.env.local` for Next.js/Vite-style frameworks, `.env` for
+    // anything that loads one (dotenv, python-dotenv, Laravel, django-environ, an .env.example to copy from).
+    const dep = (...names) => names.some((n) => ctx.deps.has(n));
+    const usesLocal = ctx.has.next || dep('vite', 'nuxt', 'react-scripts', '@sveltejs/kit', 'astro', '@remix-run/dev', 'gatsby', '@angular/core', 'expo');
+    const envTracked = ctx.files.some((x) => x.base === '.env' && x.tracked);
+    const usesPlain = !envTracked && (dep('dotenv', 'dotenv-flow', '@dotenvx/dotenvx', 'python-dotenv', 'django-environ', 'environs', 'pydantic-settings') || ctx.files.some((x) => /^\.env\.(example|sample|template|dist)$/.test(x.base)) || ctx.files.some((x) => x.base === 'artisan' || x.base === 'composer.json'));
+    const missing = [usesLocal && !isGitIgnored(ctx.root, '.env.local') && '.env.local', usesPlain && !isGitIgnored(ctx.root, '.env') && '.env'].filter(Boolean);
+    if (missing.length) {
+      out.push(finding('exposure/gitignore-missing-env', { path: '.gitignore', severity: 'low', message: `.gitignore does not ignore ${missing.map((m) => `\`${m}\``).join(' or ')}, where this project keeps local secrets.`, matchKey: 'gitignore-env' }));
     }
   }
 
@@ -236,7 +280,7 @@ export function checkExposure(ctx) {
       [/new\s+Stripe\s*\(\s*(?:process\.env\.|import\.meta\.env\.)?(?!NEXT_PUBLIC|VITE_PUBLIC|pk_)[A-Z_]*SECRET/g, 'a Stripe client with the secret key'],
     ];
     for (const [rx, what] of priv) {
-      for (const m of matches(code, rx)) out.push(finding('exposure/admin-client-in-browser', { file: f, index: m.index, message: `Client-side file creates ${what}.` }));
+      for (const m of matches(view(f).structural, rx)) out.push(finding('exposure/admin-client-in-browser', { file: f, index: m.index, message: `Client-side file creates ${what}.` }));
     }
     for (const m of matches(code, /import\s+(?:[^'"]{1,800}?\s+from\s+)?['"]([^'"]{1,800})['"]/g)) {
       const target = resolveImport(ctx, f.path, m[1]);

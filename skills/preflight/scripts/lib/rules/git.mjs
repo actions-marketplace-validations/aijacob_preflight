@@ -27,7 +27,7 @@ const SENSITIVE = [
   [/(^|\/)\.docker\/config\.json$/, 'high', 'Docker registry auth'],
   [/(^|\/)(kubeconfig|\.kube\/config)$/, 'critical', 'Kubernetes config'],
   [/\.(sqlite3?|db)$/i, 'medium', 'database file'],
-  [/(^|\/)[^/]{0,800}(dump|backup|bak|prod|production)[^/]{0,800}\.sql(\.gz)?$/i, 'high', 'database dump'],
+  [/(^|\/)(?![^/]*\/)(?:[^/]{0,200}[^a-z/])?(dump|backup|bak|prod|production)(?:[^a-z][^/]{0,200})?\.sql(\.gz)?$/i, 'high', 'database dump'],
   [/\.(bak|backup|old|orig|swp)$/i, 'low', 'backup/editor file'],
   [/(^|\/)\.DS_Store$/, 'low', '.DS_Store (leaks file and folder names)'],
   [/(^|\/)\.vscode\/sftp\.json$/, 'check-password', 'VS Code SFTP config'],
@@ -43,6 +43,7 @@ export function checkGit(ctx) {
     if (ctx.git.isRepo && !f.tracked && !f.untracked) continue; // ignored = fine
     for (const [re, sev, label] of SENSITIVE) {
       if (!re.test(f.path)) continue;
+      if (label === 'database dump' && /(^|\/)(migrations?|migrate|schema|schemas|seeds?|fixtures?)\//i.test(f.path)) break; // schema changes, not data
       let severity = sev;
       let note = '';
       const txt = sev.startsWith('check-') ? view(f)?.raw || '' : '';
@@ -65,7 +66,13 @@ export function checkGit(ctx) {
         severity = 'high';
         note = 'database password';
       }
-      if (f.isTest && severity !== 'critical') severity = 'low';
+      // A Helm/Kubernetes template or a file of ${VAR} references holds no secret values.
+      if (label === 'secrets file' && /\{\{[\s\S]{0,200}\}\}|\$\{\w+\}/.test(view(f)?.raw || '') && !/:\s*["']?[A-Za-z0-9+/]{24,}={0,2}["']?\s*$/m.test((view(f)?.raw || '').replace(/\{\{[^}]*\}\}/g, ''))) break;
+      // Test fixtures (TLS keys for a test database, sample keystores) are generated for tests, not stolen from production.
+      if (f.isTest || f.isNonProd) {
+        severity = 'low';
+        note = `${note || label} in a test or example folder (if it is a generated fixture, this is fine; if it was ever used for anything real, rotate it)`;
+      }
       out.push(finding('git/sensitive-file', {
         file: f,
         line: 1,

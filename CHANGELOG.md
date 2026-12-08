@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1 (2026-12-08)
+
+- Shorter `action.yml` description so the Action can be listed on GitHub Marketplace. No changes to scanning.
+
 ## 1.0.0 (2026-12-08)
 
 First release.

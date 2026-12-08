@@ -1,6 +1,6 @@
 {
   "name": "@aijacob/preflight",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Pre-launch security audit for AI-built apps: leaked keys, Supabase RLS, Firebase rules, unprotected routes, Stripe webhooks, AI cost abuse. A Claude skill and a zero-dependency CLI.",
   "type": "module",
   "bin": {

@@ -1,5 +1,5 @@
 name: 'Preflight security scan'
-description: 'Pre-launch security audit for AI-built apps: secrets, Supabase RLS, Firebase rules, auth, webhooks, AI abuse. Uploads SARIF and fails on your threshold.'
+description: 'Pre-launch security audit for AI-built apps: secrets, Supabase RLS, Firebase rules, auth, webhooks and AI cost abuse.'
 author: 'Athul Iyju Jacob'
 branding:
   icon: 'shield'

@@ -20,7 +20,7 @@ import { loadConfig, applySuppressions, loadBaseline } from './suppress.mjs';
 import { score } from './score.mjs';
 import { SEVERITY_RANK, sha } from './util.mjs';
 
-export const VERSION = '1.0.0';
+export const VERSION = '1.0.1';
 
 const CHECKERS = [
   ['secrets', checkSecrets],

@@ -1,0 +1,35 @@
+{
+  "name": "preflight",
+  "displayName": "Preflight",
+  "version": "1.0.0",
+  "description": "Pre-launch security audit for AI-built apps. Finds leaked keys, Supabase tables without RLS, open Firebase rules, unprotected routes, unverified Stripe webhooks and AI endpoints anyone can drain, fixes them, and scores the app 0-100. Includes a guard hook that stops Claude from writing or committing live secrets.",
+  "author": {
+    "name": "Athul Iyju Jacob",
+    "url": "https://athuliyjujacob.com"
+  },
+  "homepage": "https://github.com/aijacob/preflight",
+  "repository": "https://github.com/aijacob/preflight",
+  "license": "MIT",
+  "keywords": [
+    "security",
+    "audit",
+    "secrets",
+    "supabase",
+    "firebase",
+    "nextjs",
+    "stripe",
+    "vibe-coding"
+  ],
+  "icon": "./.claude-plugin/icon.png",
+  "network": {
+    "hosts": [
+      "registry.npmjs.org",
+      "pypi.org",
+      "*.supabase.co",
+      "*.firebaseio.com",
+      "*.firebasedatabase.app",
+      "firebasestorage.googleapis.com",
+      "firestore.googleapis.com"
+    ]
+  }
+}

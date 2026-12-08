@@ -1,0 +1,52 @@
+{
+  "name": "@aijacob/preflight",
+  "version": "1.0.0",
+  "description": "Pre-launch security audit for AI-built apps: leaked keys, Supabase RLS, Firebase rules, unprotected routes, Stripe webhooks, AI cost abuse. A Claude skill and a zero-dependency CLI.",
+  "type": "module",
+  "bin": {
+    "preflight": "skills/preflight/scripts/preflight.mjs"
+  },
+  "files": [
+    "skills/",
+    "hooks/",
+    ".claude-plugin/",
+    "action.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "docs": "node scripts/gen-docs.mjs",
+    "docs:check": "node scripts/gen-docs.mjs --check",
+    "selfscan": "node skills/preflight/scripts/preflight.mjs . --fail-on low",
+    "demo": "node skills/preflight/scripts/preflight.mjs demo"
+  },
+  "engines": {
+    "node": ">=18.17"
+  },
+  "keywords": [
+    "security",
+    "claude",
+    "claude-code",
+    "agent-skills",
+    "vibe-coding",
+    "supabase",
+    "rls",
+    "firebase",
+    "secrets",
+    "nextjs",
+    "stripe",
+    "sast",
+    "sarif"
+  ],
+  "author": "Athul Iyju Jacob (https://athuliyjujacob.com)",
+  "license": "MIT",
+  "homepage": "https://github.com/aijacob/preflight#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aijacob/preflight.git"
+  },
+  "bugs": {
+    "url": "https://github.com/aijacob/preflight/issues"
+  }
+}

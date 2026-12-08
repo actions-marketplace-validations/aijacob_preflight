@@ -1,0 +1,8 @@
+{
+  "ignore": [
+    "test/**",
+    "skills/preflight/scripts/lib/demo.mjs"
+  ],
+  "failOn": "low",
+  "rules": {}
+}

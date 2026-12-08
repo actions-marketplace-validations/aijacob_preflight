@@ -1,0 +1,6 @@
+- id: preflight
+  name: preflight (block secrets and critical issues in staged files)
+  entry: preflight --staged --fail-on high --quiet
+  language: node
+  pass_filenames: false
+  always_run: true

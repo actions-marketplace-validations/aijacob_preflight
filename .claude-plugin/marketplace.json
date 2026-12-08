@@ -1,0 +1,17 @@
+{
+  "name": "preflight",
+  "owner": {
+    "name": "Athul Iyju Jacob",
+    "url": "https://athuliyjujacob.com"
+  },
+  "description": "Preflight: a pre-launch security audit for AI-built apps.",
+  "plugins": [
+    {
+      "name": "preflight",
+      "source": "./",
+      "description": "Security audit + secret guard for vibe-coded apps: keys, RLS, Firebase rules, auth, webhooks, AI cost abuse, 0-100 ship score.",
+      "category": "security",
+      "tags": ["security", "audit", "secrets", "supabase", "firebase", "nextjs"]
+    }
+  ]
+}

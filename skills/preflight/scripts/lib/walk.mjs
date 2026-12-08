@@ -1,0 +1,269 @@
+// File discovery with git awareness. Knows which files are tracked, untracked
+// (one `git add .` away from being committed) or ignored.
+import { execFileSync } from 'node:child_process';
+import { readdirSync, lstatSync, readFileSync, openSync, readSync, closeSync } from 'node:fs';
+import { join, relative, basename, extname, sep } from 'node:path';
+import { matchesAny } from './util.mjs';
+
+export const DEFAULT_IGNORE_DIRS = new Set([
+  'node_modules', '.git', '.hg', '.svn', '.next', '.nuxt', '.svelte-kit', '.output', '.turbo',
+  '.vercel', '.netlify', '.cache', '.parcel-cache', 'coverage', '.nyc_output', '__pycache__',
+  '.venv', 'venv', '.tox', '.mypy_cache', '.pytest_cache', '.ruff_cache', 'vendor', 'Pods',
+  '.gradle', 'target', 'bower_components', '.expo', '.yarn', '.pnpm-store', '.terraform',
+  '.angular', '.docusaurus', 'storybook-static', '.wrangler', '.serverless', '.aws-sam',
+  'site-packages', '.dart_tool', 'DerivedData',
+]);
+
+const BUILT_DIR_RE = /(^|\/)(dist|build|out|public\/build|\.vite|lib-cjs|lib-esm)\//;
+const MAX_FILES = 30000;
+export const MAX_BYTES = 1_500_000;
+
+const TEXT_EXT = new Set([
+  '.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs', '.vue', '.svelte', '.astro', '.py', '.php', '.rb',
+  '.go', '.java', '.kt', '.kts', '.swift', '.cs', '.rs', '.dart', '.sql', '.json', '.jsonc',
+  '.json5', '.yml', '.yaml', '.toml', '.ini', '.cfg', '.conf', '.config', '.env', '.properties',
+  '.xml', '.plist', '.gradle', '.html', '.htm', '.md', '.mdx', '.txt', '.rules', '.sh', '.bash',
+  '.zsh', '.ps1', '.tf', '.tfvars', '.hcl', '.tfstate', '.pem', '.key', '.ppk', '.npmrc',
+  '.pypirc', '.netrc', '.htpasswd', '.graphql', '.gql', '.prisma', '.lock', '.log', '.csv',
+  '.bak', '.backup', '.dist', '.example', '.sample', '.template', '.local', '.vars', '.erb',
+  '.twig', '.blade', '.liquid', '.ejs', '.hbs', '.pug', '.r', '.scala', '.ex', '.exs', '.lua',
+]);
+
+const LOCKFILES = new Set(['package-lock.json', 'yarn.lock', 'pnpm-lock.yaml', 'bun.lock', 'composer.lock', 'poetry.lock', 'Cargo.lock', 'Gemfile.lock', 'uv.lock', 'Pipfile.lock']);
+
+export function isEnvFile(path) {
+  const b = basename(path);
+  return /^\.env(\..+)?$/.test(b) || /^\.dev\.vars(\..+)?$/.test(b) || /\.env$/.test(b) || /^\.env\.[\w.-]+$/.test(b);
+}
+
+export function isEnvTemplate(path) {
+  return /\.(example|sample|template|dist|defaults?|schema)$/i.test(basename(path)) || /example|sample|template/i.test(basename(path));
+}
+
+// Hardened: a scanned repo's .git/config must never be able to run commands through us.
+export const GIT_SAFE = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'core.pager=cat'];
+
+function git(root, args, opts = {}) {
+  return execFileSync('git', [...GIT_SAFE, '-C', root, ...args], {
+    encoding: 'utf8',
+    maxBuffer: 256 * 1024 * 1024,
+    stdio: ['ignore', 'pipe', 'ignore'],
+    ...opts,
+  });
+}
+
+export function gitInfo(root) {
+  try {
+    const top = git(root, ['rev-parse', '--show-toplevel']).trim();
+    const prefix = git(root, ['rev-parse', '--show-prefix']).trim();
+    return { isRepo: true, top, prefix };
+  } catch {
+    return { isRepo: false };
+  }
+}
+
+function splitZ(out) {
+  return out.split('\0').filter(Boolean);
+}
+
+function inIgnoredDir(path) {
+  const parts = path.split('/');
+  parts.pop();
+  return parts.some((p) => DEFAULT_IGNORE_DIRS.has(p));
+}
+
+function walkFs(root, extraIgnore) {
+  const results = [];
+  const stack = [''];
+  while (stack.length && results.length < MAX_FILES) {
+    const rel = stack.pop();
+    let entries;
+    try {
+      entries = readdirSync(join(root, rel), { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const e of entries) {
+      const p = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) {
+        if (DEFAULT_IGNORE_DIRS.has(e.name)) continue;
+        if (matchesAny(p, extraIgnore)) continue;
+        stack.push(p);
+      } else if (e.isFile()) {
+        results.push(p);
+      }
+    }
+  }
+  return results;
+}
+
+function readHead(abs, n = 8000) {
+  const fd = openSync(abs, 'r');
+  try {
+    const buf = Buffer.alloc(n);
+    const read = readSync(fd, buf, 0, n, 0);
+    return buf.subarray(0, read);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/**
+ * Collect files to scan.
+ * @returns {{ files: object[], git: object, truncated: boolean }}
+ */
+export function collectFiles(root, { ignore = [], only = null } = {}) {
+  const g = gitInfo(root);
+  let tracked = new Set();
+  let untracked = new Set();
+  let ignoredEnv = new Set();
+  let paths;
+
+  if (g.isRepo) {
+    try {
+      // Run from the scan root, git lists paths relative to it (and only below it).
+      tracked = new Set(splitZ(git(root, ['ls-files', '-z', '--cached'])));
+      untracked = new Set(splitZ(git(root, ['ls-files', '-z', '--others', '--exclude-standard'])));
+      // Ignored env-style files still matter: a NEXT_PUBLIC_ secret in an ignored
+      // .env.local ships to every browser at build time.
+      ignoredEnv = new Set(
+        splitZ(git(root, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--',
+          ':(glob)**/.env', ':(glob)**/.env.*', ':(glob)**/*.env', ':(glob)**/.dev.vars', ':(glob)**/.dev.vars.*']))
+          .filter((p) => !inIgnoredDir(p)),
+      );
+      paths = [...new Set([...tracked, ...untracked, ...ignoredEnv])];
+      // A folder that a parent repository ignores lists nothing: fall back to the filesystem.
+      if (!tracked.size && !untracked.size) {
+        g.isRepo = false;
+        g.ignoredByParent = true;
+      }
+    } catch {
+      g.isRepo = false;
+    }
+  }
+  if (!g.isRepo) paths = walkFs(root, ignore);
+
+  paths = paths.filter((p) => !inIgnoredDir(p) && !matchesAny(p, ignore));
+  if (only) {
+    const onlySet = new Set(only);
+    paths = paths.filter((p) => onlySet.has(p));
+  }
+  const truncated = paths.length > MAX_FILES;
+  if (truncated) paths = paths.slice(0, MAX_FILES);
+
+  const files = [];
+  for (const p of paths) {
+    const abs = join(root, p.split('/').join(sep));
+    let st;
+    try {
+      st = lstatSync(abs);
+    } catch {
+      continue; // deleted in working tree
+    }
+    // Symlinks are skipped: git commits the link, not its target, and following one could pull a
+    // file from outside the project (~/.aws/credentials) into a report that gets shared.
+    if (!st.isFile()) continue;
+    files.push(makeFile(p, abs, st.size, {
+      tracked: g.isRepo ? tracked.has(p) : null,
+      untracked: g.isRepo ? untracked.has(p) : null,
+      ignored: g.isRepo ? ignoredEnv.has(p) : null,
+    }));
+  }
+  return { files, git: g, truncated };
+}
+
+function makeFile(path, abs, size, status) {
+  const base = basename(path);
+  const ext = extname(base).toLowerCase();
+  const file = {
+    path,
+    abs,
+    base,
+    ext,
+    size,
+    ...status,
+    isEnv: isEnvFile(path),
+    isLockfile: LOCKFILES.has(base),
+    isBuilt: BUILT_DIR_RE.test(path) || /\.min\.(js|css)$/.test(base) || /\.(chunk|bundle)\.js$/.test(base),
+    isTest: /(^|\/)(__tests__|__mocks__|tests?|testing|spec|specs|e2e|cypress|playwright|fixtures?|__fixtures__|testdata|test-data|test-utils|mocks?|stories|app-tests)\//i.test(path)
+      || /\.(test|spec|stories|story|e2e|cy)\.[a-z]+$/i.test(base)
+      || /^(playwright|vitest|jest|cypress|karma|vite\.test)\.config\./.test(base),
+    isDoc: ['.md', '.mdx', '.txt', '.rst', '.adoc'].includes(ext),
+    _content: undefined,
+    _binary: undefined,
+  };
+  file.lang = langOf(file);
+  // Code that never runs in production: tests plus seeds, scripts, examples and benchmarks.
+  file.isNonProd = file.isTest || /(^|\/)(seeds?|scripts?|examples?|example-apps?|samples?|benchmarks?|__examples__|\.github)\//i.test(path) || /(^|\/)(seed|seeds)\.[cm]?[jt]s$/.test(path);
+  return file;
+}
+
+function langOf(f) {
+  if (f.isEnv) return 'env';
+  if (['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs', '.vue', '.svelte', '.astro'].includes(f.ext)) return 'js';
+  if (f.ext === '.py') return 'py';
+  if (f.ext === '.php') return 'php';
+  if (f.ext === '.sql') return 'sql';
+  if (f.ext === '.rules' || ['firestore.rules', 'storage.rules', 'database.rules.json'].includes(f.base)) return 'rules';
+  if (/^dockerfile/i.test(f.base) || /\.dockerfile$/i.test(f.base) || /^containerfile/i.test(f.base)) return 'docker';
+  if (['.yml', '.yaml'].includes(f.ext)) return 'yaml';
+  if (['.json', '.jsonc', '.json5'].includes(f.ext)) return 'json';
+  if (f.ext === '.toml') return 'toml';
+  if (['.html', '.htm'].includes(f.ext)) return 'html';
+  return 'text';
+}
+
+export function isTextCandidate(f) {
+  if (f.isEnv) return true;
+  if (TEXT_EXT.has(f.ext)) return true;
+  if (!f.ext) return true; // Dockerfile, Procfile, id_rsa, .npmrc ...
+  return /^\.(npmrc|pypirc|netrc|htpasswd|gitconfig|bashrc|zshrc|profile|dockerignore|gitignore)$/.test(f.base);
+}
+
+/** Lazily read file content. Returns null for binaries and oversized files. */
+export function readContent(f) {
+  if (f._content !== undefined) return f._content;
+  f._content = null;
+  if (f.size > MAX_BYTES || !isTextCandidate(f)) return null;
+  try {
+    const head = readHead(f.abs);
+    if (head.includes(0)) {
+      f._binary = true;
+      return null;
+    }
+    f._content = readFileSync(f.abs, 'utf8');
+  } catch {
+    f._content = null;
+  }
+  return f._content;
+}
+
+export function stagedFiles(root) {
+  try {
+    return splitZ(git(root, ['diff', '--cached', '--name-only', '-z', '--diff-filter=ACMR']));
+  } catch {
+    return [];
+  }
+}
+
+export function changedFilesSince(root, ref) {
+  try {
+    const committed = splitZ(git(root, ['diff', '--name-only', '-z', '--diff-filter=ACMR', `${ref}...HEAD`]));
+    const working = splitZ(git(root, ['diff', '--name-only', '-z', '--diff-filter=ACMR', 'HEAD']));
+    const untracked = splitZ(git(root, ['ls-files', '-z', '--others', '--exclude-standard']));
+    return [...new Set([...committed, ...working, ...untracked])];
+  } catch {
+    throw new Error(`Could not diff against "${ref}". Is it a valid git ref?`);
+  }
+}
+
+export function isGitIgnored(root, path) {
+  try {
+    execFileSync('git', [...GIT_SAFE, '-C', root, 'check-ignore', '-q', '--no-index', path], { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export { git as runGit, relative };

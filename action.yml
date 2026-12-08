@@ -1,0 +1,72 @@
+name: 'Preflight security scan'
+description: 'Pre-launch security audit for AI-built apps: secrets, Supabase RLS, Firebase rules, auth, webhooks, AI abuse. Uploads SARIF and fails on your threshold.'
+author: 'Athul Iyju Jacob'
+branding:
+  icon: 'shield'
+  color: 'green'
+inputs:
+  path:
+    description: 'Project directory to scan'
+    default: '.'
+  fail-on:
+    description: 'Fail the job at or above this severity: critical, high, medium, low, none'
+    default: 'high'
+  fort-knox:
+    description: 'Run the full Fort Knox scan (git history, live dependency audit, registry checks). Needs fetch-depth: 0 for history.'
+    default: 'false'
+  sarif:
+    description: 'Upload results to GitHub code scanning (needs permissions: security-events: write)'
+    default: 'true'
+  args:
+    description: 'Extra CLI arguments (space separated)'
+    default: ''
+outputs:
+  score:
+    description: 'Ship score 0-100'
+    value: ${{ steps.scan.outputs.score }}
+  grade:
+    description: 'Letter grade'
+    value: ${{ steps.scan.outputs.grade }}
+runs:
+  using: 'composite'
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+    - id: scan
+      shell: bash
+      env:
+        PF_PATH: ${{ inputs.path }}
+        PF_FAIL_ON: ${{ inputs.fail-on }}
+        PF_FORT_KNOX: ${{ inputs.fort-knox }}
+        PF_ARGS: ${{ inputs.args }}
+        PF_BIN: ${{ github.action_path }}/skills/preflight/scripts/preflight.mjs
+      run: |
+        set +e
+        extra=()
+        if [ "$PF_FORT_KNOX" = "true" ]; then extra+=("--fort-knox"); fi
+        # shellcheck disable=SC2206
+        user_args=($PF_ARGS)
+        node "$PF_BIN" "$PF_PATH" --no-color --fail-on "$PF_FAIL_ON" \
+          --sarif preflight.sarif --json preflight.json --md preflight.md \
+          "${extra[@]}" "${user_args[@]}"
+        code=$?
+        echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+        if [ -f preflight.json ]; then
+          node -e 'const r=require("./preflight.json");console.log("score="+r.score.value);console.log("grade="+r.score.grade)' >> "$GITHUB_OUTPUT"
+        fi
+        if [ -f preflight.md ]; then cat preflight.md >> "$GITHUB_STEP_SUMMARY"; fi
+        exit 0
+    - if: ${{ always() && inputs.sarif == 'true' }}
+      uses: github/codeql-action/upload-sarif@v4
+      continue-on-error: true
+      with:
+        sarif_file: preflight.sarif
+        category: preflight
+    - if: ${{ steps.scan.outputs.exit_code != '0' }}
+      shell: bash
+      env:
+        PF_CODE: ${{ steps.scan.outputs.exit_code }}
+      run: |
+        echo "preflight found issues at or above the fail-on threshold (exit $PF_CODE). See the job summary."
+        exit 1

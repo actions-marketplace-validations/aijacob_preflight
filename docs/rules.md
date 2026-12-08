@@ -1,0 +1,1547 @@
+# preflight rules
+
+189 rules across 14 areas. Generated from the rule registry; do not edit by hand.
+
+## Secrets
+
+### secrets/age-secret-key
+
+**age encryption secret key in source** · default severity: critical · confidence: high · CWE-798
+
+A age encryption secret key is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Generate a new age identity and re-encrypt everything that used the old one.
+
+### secrets/airtable-token
+
+**Airtable personal access token in source** · default severity: high · confidence: high · CWE-798
+
+A Airtable personal access token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Airtable > Developer hub > Personal access tokens: delete.
+
+### secrets/anthropic-key
+
+**Anthropic API key in source** · default severity: critical · confidence: high · CWE-798
+
+A Anthropic API key is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. https://console.anthropic.com/settings/keys (disable and delete).
+
+### secrets/atlassian-token
+
+**Atlassian API token in source** · default severity: high · confidence: high · CWE-798
+
+A Atlassian API token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. id.atlassian.com > Security > API tokens: revoke.
+
+### secrets/aws-access-key-id
+
+**AWS access key ID in source** · default severity: high · confidence: high · CWE-798
+
+A AWS access key ID is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. AWS IAM console > Users > Security credentials: deactivate and delete the key, then check CloudTrail for use.
+
+### secrets/aws-secret-access-key
+
+**AWS secret access key in source** · default severity: critical · confidence: high · CWE-798
+
+A AWS secret access key is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. AWS IAM console: deactivate the access key pair, create a new one, then review CloudTrail.
+
+### secrets/azure-storage-key
+
+**Azure Storage connection string in source** · default severity: critical · confidence: high · CWE-798
+
+A Azure Storage connection string is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Azure portal > Storage account > Access keys: rotate key1/key2.
+
+### secrets/braintree-token
+
+**Braintree/PayPal production access token in source** · default severity: critical · confidence: high · CWE-798
+
+A Braintree/PayPal production access token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. PayPal/Braintree control panel: revoke the access token.
+
+### secrets/cloudinary-url
+
+**Cloudinary URL with API secret in source** · default severity: high · confidence: high · CWE-798
+
+A Cloudinary URL with API secret is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Cloudinary console > Settings > API keys: generate a new pair and delete the old one.
+
+### secrets/contentful-token
+
+**Contentful management token in source** · default severity: high · confidence: high · CWE-798
+
+A Contentful management token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Contentful > Settings > CMA tokens: revoke.
+
+### secrets/database-url
+
+**Database connection string with password in source** · default severity: critical · confidence: high · CWE-798
+
+A Database connection string with password is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Change the database user password (and restrict network access) in your database provider, then update the env var.
+
+### secrets/digitalocean-token
+
+**DigitalOcean token in source** · default severity: critical · confidence: high · CWE-798
+
+A DigitalOcean token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. DigitalOcean > API > Tokens: revoke.
+
+### secrets/discord-bot-token
+
+**Discord bot token in source** · default severity: high · confidence: medium · CWE-798
+
+A Discord bot token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Discord developer portal > Bot > Reset token.
+
+### secrets/discord-webhook
+
+**Discord webhook URL in source** · default severity: high · confidence: high · CWE-798
+
+A Discord webhook URL is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Discord channel settings > Integrations > Webhooks: delete and recreate.
+
+### secrets/django-insecure-key
+
+**Django development SECRET_KEY** · default severity: high · confidence: high · CWE-798
+
+A `django-insecure-` SECRET_KEY is committed. Django signs sessions, password reset tokens and CSRF tokens with it.
+
+**Fix:** Load SECRET_KEY from the environment in production (`os.environ["DJANGO_SECRET_KEY"]`) and generate a fresh one.
+
+### secrets/doppler-token
+
+**Doppler token in source** · default severity: critical · confidence: high · CWE-798
+
+A Doppler token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Doppler dashboard: revoke the token.
+
+### secrets/elevenlabs-key
+
+**ElevenLabs API key in source** · default severity: high · confidence: high · CWE-798
+
+A ElevenLabs API key is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. ElevenLabs profile > API keys: delete.
+
+### secrets/fcm-server-key
+
+**Firebase Cloud Messaging server key in source** · default severity: high · confidence: high · CWE-798
+
+A Firebase Cloud Messaging server key is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Firebase console > Project settings > Cloud Messaging: migrate to HTTP v1 and delete the legacy key.
+
+### secrets/figma-token
+
+**Figma access token in source** · default severity: high · confidence: high · CWE-798
+
+A Figma access token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Figma > Settings > Personal access tokens: revoke.
+
+### secrets/generic-secret
+
+**Hardcoded secret-like value** · default severity: high · confidence: medium · CWE-798
+
+A variable named like a secret (password, token, api key, secret) is assigned a high-entropy literal.
+
+**Fix:** Read it from an environment variable or a secret manager instead. If it was ever real, rotate it.
+
+### secrets/github-token
+
+**GitHub token in source** · default severity: critical · confidence: high · CWE-798
+
+A GitHub token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. https://github.com/settings/tokens (revoke), or the GitHub App settings for app tokens.
+
+### secrets/gitlab-token
+
+**GitLab token in source** · default severity: critical · confidence: high · CWE-798
+
+A GitLab token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. GitLab > Preferences > Access tokens: revoke.
+
+### secrets/google-api-key
+
+**Google API key in source** · default severity: medium · confidence: high · CWE-798
+
+A Google API key is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. https://console.cloud.google.com/apis/credentials: restrict the key (HTTP referrers + API list) or regenerate it.
+
+### secrets/google-oauth-secret
+
+**Google OAuth client secret in source** · default severity: high · confidence: high · CWE-798
+
+A Google OAuth client secret is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. https://console.cloud.google.com/apis/credentials: reset the client secret.
+
+### secrets/grafana-token
+
+**Grafana token in source** · default severity: high · confidence: high · CWE-798
+
+A Grafana token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Grafana > Administration > Service accounts / Access policies: delete the token.
+
+### secrets/groq-key
+
+**Groq API key in source** · default severity: high · confidence: high · CWE-798
+
+A Groq API key is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Groq console > API Keys: delete.
+
+### secrets/hardcoded-fallback
+
+**Secret env var with a hardcoded fallback** · default severity: high · confidence: high · CWE-1188
+
+If the environment variable is missing in production, the app silently falls back to a secret that is public in your source code (a classic JWT/session forgery bug).
+
+**Fix:** Remove the fallback and fail fast at startup when the variable is missing: `const s = process.env.X; if (!s) throw new Error("X is not set")`.
+
+### secrets/huggingface-token
+
+**Hugging Face token in source** · default severity: high · confidence: high · CWE-798
+
+A Hugging Face token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. https://huggingface.co/settings/tokens (invalidate).
+
+### secrets/linear-key
+
+**Linear API key in source** · default severity: high · confidence: high · CWE-798
+
+A Linear API key is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Linear > Settings > API: revoke.
+
+### secrets/mailchimp-key
+
+**Mailchimp API key in source** · default severity: high · confidence: high · CWE-798
+
+A Mailchimp API key is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Mailchimp > Account > Extras > API keys: revoke.
+
+### secrets/mailgun-key
+
+**Mailgun API key in source** · default severity: high · confidence: high · CWE-798
+
+A Mailgun API key is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Mailgun > API security: delete the key.
+
+### secrets/mapbox-secret
+
+**Mapbox secret token in source** · default severity: high · confidence: high · CWE-798
+
+A Mapbox secret token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Mapbox account > Tokens: delete the secret token.
+
+### secrets/meta-access-token
+
+**Meta (Facebook/Instagram/WhatsApp) access token in source** · default severity: high · confidence: high · CWE-798
+
+A Meta (Facebook/Instagram/WhatsApp) access token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Meta Business Settings > System users / Apps: invalidate the token (change the app secret to kill all tokens).
+
+### secrets/newrelic-key
+
+**New Relic user API key in source** · default severity: high · confidence: high · CWE-798
+
+A New Relic user API key is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. New Relic > API keys: delete.
+
+### secrets/notion-token
+
+**Notion integration token in source** · default severity: high · confidence: high · CWE-798
+
+A Notion integration token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Notion > Settings > Connections > Develop integrations: refresh the secret.
+
+### secrets/npm-token
+
+**npm access token in source** · default severity: critical · confidence: high · CWE-798
+
+A npm access token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. npmjs.com > Access Tokens: delete. Check recent publishes of your packages.
+
+### secrets/openai-key
+
+**OpenAI API key in source** · default severity: critical · confidence: high · CWE-798
+
+A OpenAI API key is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. https://platform.openai.com/api-keys (revoke), then set a usage limit.
+
+### secrets/openrouter-key
+
+**OpenRouter API key in source** · default severity: critical · confidence: high · CWE-798
+
+A OpenRouter API key is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. OpenRouter dashboard > Keys: delete the key.
+
+### secrets/perplexity-key
+
+**Perplexity API key in source** · default severity: high · confidence: high · CWE-798
+
+A Perplexity API key is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Perplexity settings > API: revoke.
+
+### secrets/pinecone-key
+
+**Pinecone API key in source** · default severity: high · confidence: high · CWE-798
+
+A Pinecone API key is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Pinecone console > API keys: delete.
+
+### secrets/planetscale-token
+
+**PlanetScale credential in source** · default severity: critical · confidence: high · CWE-798
+
+A PlanetScale credential is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. PlanetScale > Settings > Passwords / Service tokens: delete.
+
+### secrets/postman-key
+
+**Postman API key in source** · default severity: high · confidence: high · CWE-798
+
+A Postman API key is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Postman > Settings > API keys: revoke.
+
+### secrets/private-key
+
+**Private key in source** · default severity: critical · confidence: high · CWE-798
+
+A Private key is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Generate a new key pair, deploy it, then revoke the old one everywhere it was trusted (servers, cloud IAM, app stores).
+
+### secrets/pypi-token
+
+**PyPI API token in source** · default severity: critical · confidence: high · CWE-798
+
+A PyPI API token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. pypi.org > Account settings > API tokens: remove.
+
+### secrets/replicate-token
+
+**Replicate API token in source** · default severity: high · confidence: high · CWE-798
+
+A Replicate API token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Replicate account > API tokens: delete.
+
+### secrets/resend-key
+
+**Resend API key in source** · default severity: high · confidence: high · CWE-798
+
+A Resend API key is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Resend dashboard > API Keys: delete the key.
+
+### secrets/sendgrid-key
+
+**SendGrid API key in source** · default severity: critical · confidence: high · CWE-798
+
+A SendGrid API key is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. SendGrid > Settings > API Keys: delete the key.
+
+### secrets/sentry-token
+
+**Sentry auth token in source** · default severity: high · confidence: high · CWE-798
+
+A Sentry auth token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Sentry > Settings > Auth Tokens: revoke.
+
+### secrets/shopify-token
+
+**Shopify access token in source** · default severity: critical · confidence: high · CWE-798
+
+A Shopify access token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Shopify admin > Apps > Develop apps: rotate the app credentials.
+
+### secrets/slack-token
+
+**Slack token in source** · default severity: high · confidence: high · CWE-798
+
+A Slack token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. https://api.slack.com/apps > your app > OAuth & Permissions: rotate or revoke tokens.
+
+### secrets/slack-webhook
+
+**Slack incoming webhook URL in source** · default severity: high · confidence: high · CWE-798
+
+A Slack incoming webhook URL is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Slack app settings > Incoming Webhooks: remove and recreate the webhook.
+
+### secrets/square-token
+
+**Square access token in source** · default severity: critical · confidence: high · CWE-798
+
+A Square access token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Square developer dashboard > Credentials: replace the access token.
+
+### secrets/stripe-live-secret
+
+**Live Stripe (or Clerk) secret key in source** · default severity: critical · confidence: high · CWE-798
+
+A Live Stripe (or Clerk) secret key is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. https://dashboard.stripe.com/apikeys (roll the key). Clerk keys: Clerk dashboard > API keys.
+
+### secrets/stripe-test-secret
+
+**Stripe test-mode secret key in source** · default severity: low · confidence: high · CWE-798
+
+A Stripe test-mode secret key is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. https://dashboard.stripe.com/test/apikeys (roll the key).
+
+### secrets/supabase-access-token
+
+**Supabase personal access token in source** · default severity: critical · confidence: high · CWE-798
+
+A Supabase personal access token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Supabase dashboard > Account > Access Tokens: revoke.
+
+### secrets/supabase-secret-key
+
+**Supabase secret key in source** · default severity: critical · confidence: high · CWE-798
+
+A Supabase secret key is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Supabase dashboard > Project Settings > API Keys: create a new secret key, deploy it, delete the old one.
+
+### secrets/supabase-service-role
+
+**Supabase service_role key (bypasses all RLS) in source** · default severity: critical · confidence: high · CWE-798
+
+A Supabase service_role key (bypasses all RLS) is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Supabase dashboard > Project Settings > API: rotate the JWT secret / move to the new sb_secret_ keys, then redeploy. Every service_role key derived from the old secret stops working.
+
+### secrets/telegram-bot-token
+
+**Telegram bot token in source** · default severity: high · confidence: high · CWE-798
+
+A Telegram bot token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Message @BotFather: /revoke for the bot.
+
+### secrets/twilio-api-key
+
+**Twilio API key in source** · default severity: high · confidence: high · CWE-798
+
+A Twilio API key is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Twilio console > Account > API keys: delete the key.
+
+### secrets/vault-token
+
+**HashiCorp Vault token in source** · default severity: critical · confidence: high · CWE-798
+
+A HashiCorp Vault token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. vault token revoke <token>
+
+### secrets/vercel-blob-token
+
+**Vercel Blob read-write token in source** · default severity: high · confidence: high · CWE-798
+
+A Vercel Blob read-write token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Vercel dashboard > Storage > Blob store > Settings: rotate the token.
+
+### secrets/webhook-signing-secret
+
+**Webhook signing secret (Stripe/Svix/Clerk) in source** · default severity: high · confidence: high · CWE-798
+
+A Webhook signing secret (Stripe/Svix/Clerk) is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Roll the signing secret on the webhook endpoint in your provider dashboard.
+
+### secrets/xai-key
+
+**xAI API key in source** · default severity: high · confidence: high · CWE-798
+
+A xAI API key is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. xAI console > API keys: delete.
+
+## Client exposure
+
+### exposure/admin-client-in-browser
+
+**Admin credentials used in client-side code** · default severity: critical · confidence: high · CWE-522
+
+Code that runs in the browser creates a privileged client (Supabase service_role, firebase-admin, Stripe secret key). In a client bundle that means the credential ships to users; in any case it is the wrong place for it.
+
+**Fix:** Create privileged clients only in server-only modules (add `import "server-only"` at the top) and expose narrow API routes or server actions that check the caller first.
+
+### exposure/client-imports-server-module
+
+**Client component imports a server-only module** · default severity: high · confidence: medium · CWE-200
+
+A browser component imports a module that holds privileged credentials. Bundlers will try to include it in the client bundle.
+
+**Fix:** Add `import "server-only"` to the privileged module so the build fails if it is ever imported from the client, and call it through a route handler or server action instead.
+
+### exposure/env-file-committed
+
+**Env file committed to git** · default severity: critical · confidence: high · CWE-538
+
+A real .env file is tracked by git, so every value in it is in your repository history and visible to anyone with access (everyone, if the repo is public).
+
+**Fix:** Run `git rm --cached <file>`, add `.env*` (with `!.env.example`) to .gitignore, commit, and rotate every secret the file contained. History still has it: rotation is the real fix.
+
+### exposure/env-file-unignored
+
+**Env file is not gitignored** · default severity: high · confidence: high · CWE-538
+
+This env file is not committed yet, but nothing stops `git add .` from committing it.
+
+**Fix:** Add `.env*` and `!.env.example` to .gitignore. Run `npx github:aijacob/preflight --fix` to do it automatically.
+
+### exposure/env-inlined-into-bundle
+
+**Entire process.env inlined into the client bundle** · default severity: critical · confidence: high · CWE-200
+
+The bundler config injects the whole environment into browser code, so every server secret (database URL, API keys) ships to every visitor.
+
+**Fix:** Only expose specific, non-secret values (e.g. `define: { __APP_VERSION__: JSON.stringify(v) }`) or use the framework public prefix for safe variables.
+
+### exposure/gitignore-missing-env
+
+**.gitignore does not cover .env files** · default severity: medium · confidence: high · CWE-538
+
+Nothing in .gitignore excludes .env files, so the first secret anyone puts in one is one `git add .` away from being published.
+
+**Fix:** Add these lines to .gitignore:
+.env
+.env.*
+!.env.example
+Or run `preflight --fix`.
+
+### exposure/public-env-secret
+
+**Secret in a browser-exposed env variable** · default severity: critical · confidence: high · CWE-200
+
+Variables with a public prefix (NEXT_PUBLIC_, VITE_, REACT_APP_, EXPO_PUBLIC_, PUBLIC_...) are inlined into the JavaScript bundle at build time. Every visitor can read them in DevTools.
+
+**Fix:** Rename the variable without the public prefix, use it only in server code (API route, server action, edge function), and call that from the client. Then rotate the key: it has already shipped in every build.
+
+## Database access
+
+### database/definer-rpc-writes
+
+**SECURITY DEFINER RPC writes data without checking the caller** · default severity: high · confidence: medium · CWE-284
+
+This function bypasses RLS, modifies data, is callable through the Supabase API as an RPC, and never looks at auth.uid().
+
+**Fix:** Check the caller inside the function (`if auth.uid() is null then raise exception ...`) or make it `security invoker`, and `revoke execute on function ... from anon, public`.
+
+### database/firebase-any-authenticated
+
+**Firebase rules only check that a user is signed in** · default severity: high · confidence: high · CWE-639
+
+`if request.auth != null` lets any account (and sign-up is usually open) access every document the rule matches, including other users' data.
+
+**Fix:** Compare the signed-in user to the document owner: `request.auth.uid == userId` or `== resource.data.ownerId`.
+
+### database/firebase-open-rules
+
+**Firebase rules allow open access** · default severity: critical · confidence: high · CWE-284
+
+These Security Rules let anyone on the internet read or write the data with nothing but your public Firebase config.
+
+**Fix:** Require auth and ownership: `allow read, write: if request.auth != null && request.auth.uid == userId;` under `match /users/{userId}`. Test with the Firebase emulator.
+
+### database/firebase-test-mode
+
+**Firebase rules still in test mode** · default severity: critical · confidence: high · CWE-284
+
+Test-mode rules (`request.time < timestamp.date(...)`) allow anyone to read and write everything until the date passes, then break your app.
+
+**Fix:** Replace them with per-collection rules that check `request.auth.uid`.
+
+### database/policy-allows-anyone
+
+**RLS policy lets anyone write** · default severity: critical · confidence: high · CWE-284
+
+This policy allows INSERT/UPDATE/DELETE without checking who the user is (`true`, or no reference to auth.uid()). RLS is on, but it protects nothing.
+
+**Fix:** Scope the policy to the owner, e.g. `using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id)`, and restrict it `to authenticated`.
+
+### database/policy-any-authenticated
+
+**RLS policy lets any signed-in user modify every row** · default severity: high · confidence: high · CWE-639
+
+The policy only checks that someone is logged in (`auth.role() = 'authenticated'` / `auth.uid() is not null`). Sign-up is usually open, so any stranger can create an account and change other users' data.
+
+**Fix:** Compare the row owner to the caller: `using ((select auth.uid()) = user_id)`.
+
+### database/policy-public-read
+
+**RLS policy makes rows public** · default severity: low · confidence: high · CWE-200
+
+This SELECT policy returns rows to anyone without checking the user. Fine for public content (blog posts, products), a data leak for anything personal.
+
+**Fix:** If the table holds personal data, scope reads to the owner: `using ((select auth.uid()) = user_id)`.
+
+### database/policy-user-metadata
+
+**RLS policy trusts user_metadata** · default severity: high · confidence: high · CWE-639
+
+`user_metadata` (raw_user_meta_data) can be edited by the user themselves via `supabase.auth.updateUser()`. A policy that grants access based on it (e.g. a role) can be bypassed by anyone.
+
+**Fix:** Store roles in `app_metadata` (only the service role can write it) or in a separate table protected by RLS.
+
+### database/public-bucket
+
+**Public storage bucket** · default severity: medium · confidence: medium · CWE-200
+
+Files in a public bucket are readable by anyone with the URL. Fine for marketing assets, a leak for user uploads (IDs, invoices, private photos).
+
+**Fix:** Keep user uploads in a private bucket and serve them with `createSignedUrl()` after checking access.
+
+### database/rls-disabled
+
+**Supabase table without Row Level Security** · default severity: critical · confidence: high · CWE-284
+
+Tables in the public schema are served by the Supabase REST API. Without RLS, anyone holding your public anon key (it is in your frontend) can read, edit and delete every row.
+
+**Fix:** Add `alter table public.<name> enable row level security;` in a new migration, then write policies that compare rows to `(select auth.uid())`. A table with RLS and no policies is closed to the client, which is a safe default.
+
+### database/security-definer-function
+
+**SECURITY DEFINER function without a fixed search_path** · default severity: medium · confidence: high · CWE-426
+
+A SECURITY DEFINER function runs with its owner's privileges. Without `set search_path`, callers can shadow the objects it uses. Functions in the public schema are also callable through the API (RPC).
+
+**Fix:** Add `set search_path = ''` and fully qualify every object (`public.table`). Revoke EXECUTE from anon/public if clients should not call it.
+
+### database/security-definer-view
+
+**View bypasses Row Level Security** · default severity: high · confidence: high · CWE-284
+
+Postgres views run with the privileges of their owner by default, so a view in the public schema exposes the underlying rows through the API regardless of RLS.
+
+**Fix:** Create it `with (security_invoker = true)` (Postgres 15+), or move it to a schema that is not exposed to the API.
+
+## Auth & access control
+
+### auth/admin-no-role-check
+
+**Admin area checks login but not role** · default severity: medium · confidence: low · CWE-285
+
+The admin area requires a signed-in user, but nothing visible checks that the user is an admin. Any user who signs up can open it.
+
+**Fix:** Check a role that users cannot set themselves (Supabase app_metadata, Clerk publicMetadata, a roles table) in the admin layout/middleware and in admin APIs.
+
+### auth/admin-unprotected
+
+**Admin area without server-side protection** · default severity: high · confidence: medium · CWE-285
+
+Admin pages are rendered without any server-side auth check in the page, its layouts or middleware.
+
+**Fix:** Check the session AND an admin role in the admin layout (server component) or middleware, and again in every admin API route/server action.
+
+### auth/client-only-guard
+
+**Protected page guarded only in the browser** · default severity: medium · confidence: low · CWE-602
+
+The page redirects unauthenticated users with client-side code. The guard is cosmetic: the data APIs it calls must enforce auth on their own.
+
+**Fix:** Protect the route on the server (middleware, server layout) and make sure every API it calls checks the session.
+
+### auth/client-supplied-identity
+
+**User identity or role taken from the request body** · default severity: high · confidence: medium · CWE-639
+
+The handler trusts a user id, owner id or role that the client sends. Anyone can change that value and act as another user, or make themselves an admin.
+
+**Fix:** Derive identity from the verified session on the server (`session.user.id`), never from the request. Ignore role/isAdmin fields from clients entirely.
+
+### auth/csrf-exempt
+
+**CSRF protection disabled on a view** · default severity: medium · confidence: high · CWE-352
+
+`@csrf_exempt` lets other websites submit this form on behalf of a logged-in user.
+
+**Fix:** Remove it, or authenticate the endpoint with a token header instead of cookies.
+
+### auth/dangerous-account-linking
+
+**Dangerous email account linking enabled** · default severity: medium · confidence: high · CWE-287
+
+`allowDangerousEmailAccountLinking` links OAuth accounts by email. If any provider does not verify emails, an attacker can take over accounts.
+
+**Fix:** Only enable it for providers that guarantee verified emails, or link accounts after the user signs in.
+
+### auth/hardcoded-signing-secret
+
+**Token/session signing secret hardcoded** · default severity: high · confidence: high · CWE-798
+
+The secret that signs JWTs or session cookies is a literal in the code, so anyone with the source can mint valid sessions for any user.
+
+**Fix:** Load it from an env var with at least 32 random bytes (`openssl rand -base64 32`) and fail at startup if it is missing.
+
+### auth/idor-suspect
+
+**Record fetched by id without an ownership check** · default severity: medium · confidence: low · CWE-639
+
+The handler loads or changes a record by an id from the URL or body, but never compares it to the current user. Changing the id in the request may expose other users' data (IDOR).
+
+**Fix:** Add the owner to the query: `where: { id, userId: session.user.id }` / `.eq("id", id).eq("user_id", user.id)`, or rely on RLS with the user-scoped Supabase client.
+
+### auth/insecure-cookie
+
+**Session cookie readable or sent insecurely** · default severity: high · confidence: high · CWE-1004
+
+An auth/session cookie is set without HttpOnly (readable by any injected script) or without Secure (sent over plain HTTP).
+
+**Fix:** Set auth cookies with `{ httpOnly: true, secure: true, sameSite: "lax", path: "/" }`.
+
+### auth/insecure-random
+
+**Math.random() used for a security token** · default severity: medium · confidence: high · CWE-338
+
+Math.random() is predictable. Tokens, OTPs, invite codes and reset links built from it can be guessed.
+
+**Fix:** Use `crypto.randomUUID()` or `crypto.getRandomValues()` / `crypto.randomBytes(32).toString("hex")`.
+
+### auth/jwt-alg-none
+
+**JWT "none" algorithm accepted** · default severity: critical · confidence: high · CWE-347
+
+Allowing `none` means unsigned tokens are accepted: full authentication bypass.
+
+**Fix:** Pin the expected algorithm: `{ algorithms: ["HS256"] }` (or RS256/ES256).
+
+### auth/jwt-decode-unverified
+
+**JWT decoded without verifying the signature** · default severity: high · confidence: medium · CWE-347
+
+`decode` only base64-decodes the token. Anyone can forge a token with any user id or role and it will be accepted.
+
+**Fix:** Use `jwt.verify(token, secret, { algorithms: ["HS256"] })` or jose `jwtVerify()` with your key.
+
+### auth/mass-assignment
+
+**Request body written straight to the database** · default severity: high · confidence: medium · CWE-915
+
+Passing the whole request body to create/update lets a caller set fields you never meant to expose, such as role, isAdmin, credits, ownerId or price.
+
+**Fix:** Validate with a schema that whitelists fields (zod `z.object({...})` strips unknown keys) and build the data object explicitly.
+
+### auth/no-rate-limit-auth
+
+**Login/signup/reset endpoint without rate limiting** · default severity: medium · confidence: medium · CWE-307
+
+Without rate limiting, attackers can brute-force passwords, enumerate users or spam reset emails.
+
+**Fix:** Rate limit by IP and by account (e.g. @upstash/ratelimit) and add a bot check on signup.
+
+### auth/plaintext-password
+
+**Password stored or compared in plain text** · default severity: high · confidence: medium · CWE-256
+
+Passwords are saved or compared without hashing. One database leak exposes every user's password (and their other accounts, since people reuse them).
+
+**Fix:** Hash with bcrypt/argon2 (`await bcrypt.hash(pw, 12)`, `bcrypt.compare`) or, better, use a managed auth provider.
+
+### auth/public-endpoint
+
+**Public endpoint with no auth or rate limit** · default severity: medium · confidence: low · CWE-306
+
+This POST/PUT/PATCH/DELETE handler is reachable by anyone and has neither an auth check nor rate limiting. If it sends email, calls a paid API or writes data, it can be abused at scale.
+
+**Fix:** If it is meant to be public (contact form, waitlist), add rate limiting (e.g. @upstash/ratelimit by IP), input validation (zod) and a bot check (Turnstile). Otherwise require auth.
+
+### auth/python-route-unprotected
+
+**Python endpoint writes data without an auth dependency** · default severity: medium · confidence: low · CWE-306
+
+This FastAPI/Flask/Django view handles a write but no auth dependency or decorator is visible.
+
+**Fix:** Add `Depends(get_current_user)` / `@login_required` / `permission_classes = [IsAuthenticated]` and scope writes to the user.
+
+### auth/server-action-unprotected
+
+**Server Action writes data without an auth check** · default severity: high · confidence: medium · CWE-306
+
+Every exported Server Action is a public HTTP endpoint. Hiding the button in the UI does not stop anyone from calling the action directly.
+
+**Fix:** Check the user inside the action itself (not only in the page/layout): `const user = await getUser(); if (!user) throw new Error("Unauthorized")`, then scope writes to user.id.
+
+### auth/supabase-getsession-server
+
+**supabase.auth.getSession() trusted on the server** · default severity: medium · confidence: high · CWE-287
+
+On the server getSession() reads the session from the cookie without revalidating it, so a tampered cookie can pass. Supabase documents that server code must use getUser() (or getClaims()).
+
+**Fix:** Replace server-side `getSession()` with `const { data: { user } } = await supabase.auth.getUser()` (or `getClaims()`).
+
+### auth/token-in-localstorage
+
+**Auth token stored in localStorage** · default severity: medium · confidence: high · CWE-922
+
+Any XSS bug (or a compromised npm package) can read localStorage and steal the token, with no way to mark it HttpOnly.
+
+**Fix:** Keep session tokens in HttpOnly cookies set by the server.
+
+### auth/unprotected-mutation
+
+**Endpoint changes data without checking who is calling** · default severity: high · confidence: medium · CWE-306
+
+This handler writes to the database but has no authentication check, and no middleware protects its path. Anyone who finds the URL (it is in your client bundle) can call it directly with curl.
+
+**Fix:** Get the user at the top of the handler (`const user = await getUser()` / `auth()` / `supabase.auth.getUser()`), return 401 when missing, and scope every query to that user.
+
+### auth/weak-password-hash
+
+**Password hashed with a fast hash** · default severity: high · confidence: high · CWE-916
+
+MD5/SHA-1/SHA-256 are designed to be fast, so leaked hashes are cracked in minutes on a GPU.
+
+**Fix:** Use bcrypt, scrypt or argon2id with a per-user salt.
+
+### auth/weak-secret-env
+
+**Weak auth secret** · default severity: high · confidence: high · CWE-521
+
+The secret used to sign sessions/JWTs is short or a well-known value, so it can be brute-forced or guessed.
+
+**Fix:** Generate a new one with `openssl rand -base64 32` and set it in your hosting provider env settings. Rotating it logs everyone out once.
+
+## Payments & webhooks
+
+### payments/client-controlled-price
+
+**Price or amount taken from the client** · default severity: high · confidence: high · CWE-602
+
+The checkout amount comes from the request. A user can edit it in DevTools and pay 1 cent for anything.
+
+**Fix:** Send only a product/price ID from the client and look the price up on the server (your DB or a Stripe Price ID).
+
+### payments/client-fulfillment
+
+**Order fulfilled from the success page** · default severity: high · confidence: low · CWE-602
+
+Access is granted when the user lands on the success URL. That URL can be visited without paying, and real payments that never reach the page are lost.
+
+**Fix:** Fulfil orders in the verified webhook (`checkout.session.completed`). On the success page only display status, after retrieving the session server-side.
+
+### payments/pages-webhook-bodyparser
+
+**Pages Router webhook without bodyParser disabled** · default severity: medium · confidence: high · CWE-345
+
+Next.js parses the body before your handler runs, so the raw bytes needed for signature verification are gone.
+
+**Fix:** Add `export const config = { api: { bodyParser: false } }` and read the raw stream (e.g. `buffer(req)` from micro).
+
+### payments/stripe-webhook-unverified
+
+**Stripe webhook without signature verification** · default severity: critical · confidence: high · CWE-345
+
+The webhook trusts whatever JSON is POSTed to it. Anyone can send a fake `checkout.session.completed` and get your product for free, or mark invoices paid.
+
+**Fix:** Read the raw body (`await req.text()`), then `stripe.webhooks.constructEvent(raw, req.headers.get("stripe-signature"), process.env.STRIPE_WEBHOOK_SECRET)` and reject on error.
+
+### payments/webhook-parsed-body
+
+**Webhook signature checked against re-serialized JSON** · default severity: high · confidence: high · CWE-345
+
+Signatures are computed over the exact raw bytes. Verifying `JSON.stringify(body)` fails for real events, which usually ends with someone disabling verification.
+
+**Fix:** Pass the raw body: `const raw = await req.text()` (App Router) or `bodyParser: false` + raw buffer (Pages Router / Express `express.raw()`).
+
+### payments/webhook-unverified
+
+**Webhook endpoint without signature verification** · default severity: high · confidence: medium · CWE-345
+
+This webhook acts on the incoming payload without verifying it came from the provider (Clerk/Svix, GitHub, Shopify, Lemon Squeezy, Razorpay, PayPal...). Anyone can forge events.
+
+**Fix:** Verify the provider signature over the raw request body with your webhook secret (e.g. `new Webhook(secret).verify(raw, headers)` for Svix/Clerk, HMAC + timingSafeEqual for others).
+
+## AI cost & abuse
+
+### ai/browser-api-key
+
+**AI provider called directly from the browser** · default severity: critical · confidence: high · CWE-522
+
+The AI SDK runs in client code (`dangerouslyAllowBrowser` or a client component), so your API key is in the bundle. Anyone can copy it and spend your credits.
+
+**Fix:** Call the model from a server route or server action that checks the user and rate limits, and keep the key server-side only.
+
+### ai/llm-shell-access
+
+**AI feature can reach shell commands** · default severity: high · confidence: low · CWE-78
+
+This file calls an LLM and also runs shell commands. If model output (or a tool call it makes) reaches exec/spawn, a prompt injection becomes remote code execution.
+
+**Fix:** Never pass model output to a shell. If tools must run commands, use a strict allowlist of fixed commands and arguments, in a sandbox.
+
+### ai/model-from-client
+
+**Model name chosen by the client** · default severity: medium · confidence: high · CWE-639
+
+The client picks which model to run, so a user can switch your cheap model for the most expensive one.
+
+**Fix:** Map an allowed option (e.g. "fast" | "smart") to model ids on the server.
+
+### ai/no-output-cap
+
+**AI call without an output token cap** · default severity: low · confidence: medium · CWE-770
+
+Without max tokens, one request can generate a very long (and expensive) response.
+
+**Fix:** Set `max_tokens` / `maxOutputTokens` to what the feature actually needs.
+
+### ai/no-rate-limit
+
+**AI endpoint without rate limiting** · default severity: high · confidence: high · CWE-770
+
+Each request to this endpoint costs you money. Without per-user/IP rate limiting (and here, without auth), a script can run up a four-figure bill overnight: denial of wallet.
+
+**Fix:** Require auth, then rate limit per user (e.g. `@upstash/ratelimit` sliding window) and cap usage per day or per plan. Also set a hard monthly budget in the provider dashboard.
+
+### ai/prompt-injection-system
+
+**User input placed in the system prompt** · default severity: medium · confidence: medium · CWE-1427
+
+Text from the request is interpolated into the system/developer prompt, which is where the model looks for its rules. Users can override your instructions, leak the prompt, or abuse tools.
+
+**Fix:** Keep the system prompt static. Pass user text only as a `user` message, delimit it, and never give the model tools or data the current user could not access directly.
+
+## Injection
+
+### injection/code-eval
+
+**Dynamic code evaluation** · default severity: medium · confidence: high · CWE-95
+
+`eval` / `new Function` / `vm` execute strings as code. With any user influence this is remote code execution.
+
+**Fix:** Remove it. Parse data with JSON.parse, use a lookup table instead of generated code, or a real sandbox for untrusted code.
+
+### injection/command
+
+**Shell command built from variables** · default severity: high · confidence: high · CWE-78
+
+A shell command is assembled from variables. If any part comes from a user (file name, URL, branch), they can run arbitrary commands on your server.
+
+**Fix:** Use `execFile`/`spawn` with an argument array and no shell (`spawn("convert", [input, output])`), and validate inputs against an allowlist.
+
+### injection/deserialization
+
+**Unsafe deserialization** · default severity: high · confidence: high · CWE-502
+
+pickle / yaml.load / PHP unserialize / node-serialize can execute code while parsing. On untrusted input that is remote code execution.
+
+**Fix:** Use JSON, or `yaml.safe_load`. Never unpickle data from users or the network.
+
+### injection/nosql
+
+**NoSQL query built from raw request data** · default severity: high · confidence: medium · CWE-943
+
+Request objects go straight into a MongoDB query, so a caller can send operators like `{"$ne": null}` to bypass login checks or dump collections.
+
+**Fix:** Validate types with a schema (zod) and cast to strings (`String(req.body.email)`), or use express-mongo-sanitize. Never use `$where`.
+
+### injection/open-redirect
+
+**Redirect target taken from the request** · default severity: medium · confidence: high · CWE-601
+
+Redirecting to a URL from the query string lets attackers craft links on your domain that bounce victims to phishing sites (and can leak OAuth codes).
+
+**Fix:** Only allow relative paths: check `next.startsWith("/") && !next.startsWith("//")`, or use an allowlist.
+
+### injection/path-traversal
+
+**File path built from user input** · default severity: high · confidence: high · CWE-22
+
+A file path includes request data. `../../.env` style input can read or overwrite files outside the intended folder.
+
+**Fix:** Map ids to known files, or `path.basename()` the input, resolve it, and check the result `startsWith(allowedDir + path.sep)`.
+
+### injection/prototype-pollution
+
+**Deep merge of request data** · default severity: medium · confidence: medium · CWE-1321
+
+Deep-merging request JSON into objects can set `__proto__` properties that affect every object in the process (prototype pollution), sometimes leading to auth bypass or RCE.
+
+**Fix:** Validate the body with a schema first, or merge into `Object.create(null)` and reject `__proto__`/`constructor` keys.
+
+### injection/regex-dos
+
+**RegExp built from user input** · default severity: medium · confidence: high · CWE-1333
+
+A user-controlled pattern can be crafted to take seconds or minutes to evaluate, freezing your server (ReDoS), or simply match more than intended.
+
+**Fix:** Escape the input (`s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")`) or avoid building regexes from input.
+
+### injection/sql
+
+**SQL built from strings** · default severity: high · confidence: high · CWE-89
+
+Values are concatenated or interpolated into a SQL string. A crafted input can read or delete your whole database (SQL injection).
+
+**Fix:** Use parameters: `db.query("select * from t where id = $1", [id])`, Prisma `$queryRaw` tagged templates, or the `sql` tag of your driver. Never `$queryRawUnsafe` with user input.
+
+### injection/ssrf
+
+**Server fetches a URL supplied by the user (SSRF)** · default severity: high · confidence: high · CWE-918
+
+The server requests a URL that comes from the request. Attackers can make it call internal services or cloud metadata endpoints (169.254.169.254) and steal credentials.
+
+**Fix:** Allowlist hosts, resolve and block private/link-local IP ranges, disable redirects, and never return raw responses to the caller.
+
+### injection/xss
+
+**Unsanitized HTML rendered** · default severity: medium · confidence: medium · CWE-79
+
+HTML from a variable is injected into the page without sanitizing. If that content ever includes user input (comments, profiles, AI output, markdown), scripts run in your users' sessions.
+
+**Fix:** Render as text, or sanitize first: `DOMPurify.sanitize(html)` (isomorphic-dompurify on the server).
+
+## Web hardening
+
+### web/allowed-hosts-any
+
+**ALLOWED_HOSTS accepts any host** · default severity: medium · confidence: high · CWE-644
+
+Accepting any Host header enables host-header injection in password-reset links and cache poisoning.
+
+**Fix:** List your real domains in ALLOWED_HOSTS.
+
+### web/cors-any-origin
+
+**CORS open to every origin** · default severity: low · confidence: medium · CWE-942
+
+Every website can call this API from a visitor's browser. Fine for truly public, read-only data; risky for anything else.
+
+**Fix:** Restrict `origin` to your own domains unless the API is meant to be public.
+
+### web/cors-credentials-any-origin
+
+**CORS allows any origin with credentials** · default severity: high · confidence: high · CWE-942
+
+Any website can make authenticated requests to your API with your users' cookies and read the responses.
+
+**Fix:** Set an explicit allowlist of origins (`origin: ["https://yourapp.com"]`) when `credentials: true`. Never reflect the request Origin blindly.
+
+### web/debug-mode
+
+**Debug mode enabled** · default severity: high · confidence: high · CWE-489
+
+Debug mode shows stack traces, settings and sometimes an interactive console (the Werkzeug debugger is remote code execution) to anyone who triggers an error.
+
+**Fix:** Drive it from the environment (`DEBUG = os.environ.get("DEBUG") == "1"`) and keep it off in production.
+
+### web/graphql-introspection
+
+**GraphQL introspection forced on** · default severity: low · confidence: high · CWE-200
+
+Introspection hands anyone a full map of your API, including fields you did not mean to expose.
+
+**Fix:** Disable it in production: `introspection: process.env.NODE_ENV !== "production"`.
+
+### web/image-proxy-wildcard
+
+**Image optimizer accepts any remote host** · default severity: medium · confidence: high · CWE-918
+
+`remotePatterns` with `hostname: "**"` turns your image optimizer into a free, open image proxy: bandwidth and compute on your bill, and a path to SSRF and image-parser bugs.
+
+**Fix:** List the exact hosts you load images from.
+
+### web/insecure-http
+
+**Request over plain HTTP** · default severity: low · confidence: high · CWE-319
+
+Calls to http:// URLs travel unencrypted and can be read or modified in transit.
+
+**Fix:** Use https:// for every non-local endpoint.
+
+### web/missing-security-headers
+
+**No Content-Security-Policy or clickjacking protection** · default severity: low · confidence: medium · CWE-1021
+
+Without a CSP, any XSS bug can load and run arbitrary scripts. Without X-Frame-Options / frame-ancestors, your pages can be framed for clickjacking.
+
+**Fix:** Add headers in next.config `headers()`, middleware, vercel.json / netlify.toml, or helmet(): at least `Content-Security-Policy` (with `frame-ancestors 'self'`), `X-Content-Type-Options: nosniff` and `Referrer-Policy: strict-origin-when-cross-origin`.
+
+### web/public-source-maps
+
+**Source maps published in production** · default severity: medium · confidence: high · CWE-540
+
+Production source maps let anyone download your original source code, including comments, internal endpoints and logic you assumed was private.
+
+**Fix:** Turn them off (`productionBrowserSourceMaps: false`, `build.sourcemap: false` or `"hidden"`), or upload them privately to your error tracker instead of serving them.
+
+### web/server-actions-any-origin
+
+**Server Actions accept requests from any origin** · default severity: high · confidence: high · CWE-352
+
+Allowing `*` disables the Origin check that protects Server Actions from cross-site request forgery.
+
+**Fix:** List only your own domains in `experimental.serverActions.allowedOrigins`.
+
+### web/stack-trace-leak
+
+**Stack traces returned to clients** · default severity: medium · confidence: high · CWE-209
+
+Returning `error.stack` reveals file paths, library versions and internals that help attackers.
+
+**Fix:** Log the full error server-side and return a generic message with a request id.
+
+### web/svg-images-allowed
+
+**SVG allowed through the image optimizer** · default severity: medium · confidence: high · CWE-79
+
+`dangerouslyAllowSVG` serves SVGs (which can contain scripts) from your origin.
+
+**Fix:** Remove it, or also set `contentDispositionType: "attachment"` and a strict `contentSecurityPolicy` for images.
+
+### web/tls-verification-disabled
+
+**TLS certificate verification disabled** · default severity: high · confidence: high · CWE-295
+
+Turning off certificate checks lets anyone on the network path impersonate the server you are talking to and read or modify the traffic, including credentials.
+
+**Fix:** Remove it. For managed Postgres, pass the provider CA certificate (`ssl: { ca: fs.readFileSync("ca.pem") }`) instead of `rejectUnauthorized: false`.
+
+### web/upload-without-limits
+
+**File upload without size limits** · default severity: medium · confidence: high · CWE-400
+
+Uploads with no size or type limits let anyone fill your disk or storage bill, or upload HTML/SVG that runs scripts on your domain.
+
+**Fix:** Set `limits: { fileSize: 5 * 1024 * 1024 }` and a `fileFilter` allowlist of MIME types (multer), or the equivalent in your upload library.
+
+## Supply chain
+
+### deps/git-dependency
+
+**Dependency installed from a git URL** · default severity: low · confidence: high · CWE-1357
+
+Git dependencies bypass registry security checks and can change under you if not pinned to a commit.
+
+**Fix:** Use a published version, or pin the git dependency to a full commit SHA.
+
+### deps/known-vulnerability
+
+**Dependency with a known vulnerability** · default severity: high · confidence: high · CWE-1395
+
+A package in your lockfile has a published security advisory.
+
+**Fix:** Run `npm audit fix` (or update the package / its parent), then re-run preflight.
+
+### deps/no-lockfile
+
+**No lockfile committed** · default severity: medium · confidence: high · CWE-1357
+
+Without a lockfile every install can resolve different (possibly compromised) versions, and audits cannot see what you actually run.
+
+**Fix:** Commit package-lock.json / pnpm-lock.yaml / yarn.lock / bun.lock and use `npm ci` in CI.
+
+### deps/nonexistent-package
+
+**Dependency does not exist on the registry** · default severity: critical · confidence: high · CWE-1357
+
+This package name is not on the public registry. If it was suggested by an AI, anyone can register it tomorrow with malware inside, and your next install will run it.
+
+**Fix:** Remove it or replace it with the real package. If it is a private package, scope it (`@yourorg/name`) and configure the registry in .npmrc.
+
+### deps/possible-typosquat
+
+**Dependency name one typo away from a popular package** · default severity: medium · confidence: medium · CWE-1357
+
+Malicious packages are published under near-identical names to popular ones (typosquatting), and AI assistants sometimes invent plausible package names that attackers then register (slopsquatting).
+
+**Fix:** Confirm the exact package name on npmjs.com (author, downloads, repository) and replace it with the real one if it is a typo.
+
+### deps/unpinned-version
+
+**Dependency allows any version** · default severity: medium · confidence: high · CWE-1357
+
+`*`, `latest` or an empty range installs whatever is published next, including a compromised release.
+
+**Fix:** Pin a caret range (`^1.2.3`) and commit your lockfile.
+
+### deps/very-new-package
+
+**Dependency published very recently** · default severity: medium · confidence: medium · CWE-1357
+
+Brand-new packages have no track record. Most malicious packages are caught within days of publishing.
+
+**Fix:** Check the author, repository and source before trusting it, or wait for it to mature.
+
+### deps/vulnerable-next
+
+**Next.js version with known security vulnerabilities** · default severity: critical · confidence: high · CWE-1395
+
+The installed Next.js version is affected by published security advisories.
+
+**Fix:** Upgrade to the latest patch of a supported line: 16.x (Active LTS) or 15.5.x (Maintenance LTS). Next.js ships scheduled monthly security releases, so keep upgrading.
+
+### deps/vulnerable-react-server-dom
+
+**Vulnerable React Server Components package** · default severity: critical · confidence: high · CWE-1395
+
+react-server-dom-* versions in this range are affected by CVE-2025-55182 (React2Shell, unauthenticated RCE) and/or the follow-up DoS and source-exposure CVEs.
+
+**Fix:** Upgrade react-server-dom-webpack/parcel/turbopack to 19.0.3, 19.1.4, 19.2.3 or later (and check for newer advisories with `preflight --deps`).
+
+### deps/vulnerable-sharp
+
+**sharp version vulnerable through Next.js Image Optimization** · default severity: high · confidence: high · CWE-1395
+
+CVE-2026-96889: a memory-safety bug in the image library used by Next.js Image Optimization can lead to remote code execution with SVG input on glibc Linux.
+
+**Fix:** Upgrade Next.js to a patched release (which pulls sharp >= 0.35.5) or pin `sharp` to 0.35.5 or later.
+
+## CI/CD
+
+### ci/pwn-request
+
+**pull_request_target checks out untrusted PR code** · default severity: critical · confidence: high · CWE-829
+
+Workflows on `pull_request_target` run with repository secrets and write access. Checking out the PR head and running it lets any fork author steal your secrets or push to your repo.
+
+**Fix:** Use `pull_request` for builds/tests. If you need `pull_request_target`, never check out or execute the PR head ref.
+
+### ci/script-injection
+
+**Untrusted input interpolated into a workflow script** · default severity: high · confidence: high · CWE-94
+
+`${{ github.event.* }}` values like issue titles, PR bodies and branch names are attacker-controlled. Inlined into `run:`, they execute as shell code with your workflow's secrets.
+
+**Fix:** Pass them through an environment variable: `env: TITLE: ${{ github.event.issue.title }}` then use `"$TITLE"` in the script.
+
+### ci/secret-in-logs
+
+**Secret echoed in a workflow step** · default severity: high · confidence: high · CWE-532
+
+Printing a secret (even partly, or transformed) can bypass GitHub's log masking and leak it in public logs.
+
+**Fix:** Never echo secrets. Pass them as env vars to the commands that need them.
+
+### ci/unpinned-action
+
+**Third-party action not pinned to a commit SHA** · default severity: low · confidence: high · CWE-829
+
+Tags like `@v1` can be moved by the action owner (or whoever compromises them) to malicious code, as happened with tj-actions/changed-files in 2025.
+
+**Fix:** Pin third-party actions to a full commit SHA (`uses: owner/action@<40-char sha> # v1.2.3`) and let Dependabot/Renovate update them.
+
+### ci/write-all-permissions
+
+**Workflow token has write-all permissions** · default severity: medium · confidence: high · CWE-250
+
+Every step (including third-party actions) gets a token that can push code, edit releases and change settings.
+
+**Fix:** Set `permissions: contents: read` at the top and grant only what each job needs.
+
+## Infrastructure
+
+### infra/compose-default-password
+
+**Default database password in compose file** · default severity: medium · confidence: high · CWE-1393
+
+Well-known passwords like "postgres" or "password" are the first thing scanners try.
+
+**Fix:** Use `${POSTGRES_PASSWORD}` from an untracked .env file and a long random value.
+
+### infra/compose-exposed-db
+
+**Database port published on all interfaces** · default severity: medium · confidence: high · CWE-668
+
+Mapping a database port as `5432:5432` publishes it on every network interface of the host, and Docker bypasses ufw/firewalld rules. On a VPS that is the open internet.
+
+**Fix:** Bind to localhost (`"127.0.0.1:5432:5432"`) or remove the port mapping and connect over the compose network.
+
+### infra/docker-copies-env
+
+**Docker build copies .env into the image** · default severity: high · confidence: high · CWE-538
+
+`COPY . .` without a .dockerignore that excludes .env bakes your local secrets into the image.
+
+**Fix:** Add a .dockerignore with `.env*`, `.git`, `node_modules` and anything else private.
+
+### infra/dockerfile-root
+
+**Container runs as root** · default severity: low · confidence: high · CWE-250
+
+If the app is compromised, the attacker is root inside the container, which makes escaping or tampering much easier.
+
+**Fix:** Add a non-root user: `USER node` (official Node images) or `RUN adduser -D app && USER app`.
+
+### infra/dockerfile-secret
+
+**Secret baked into a Docker image** · default severity: high · confidence: high · CWE-538
+
+ENV/ARG values are stored in the image layers and visible to anyone who can pull the image (`docker history`).
+
+**Fix:** Pass secrets at runtime (`docker run -e`, orchestrator secrets) or use BuildKit `--mount=type=secret` for build-time secrets.
+
+## Repository hygiene
+
+### git/secret-in-history
+
+**Secret found in git history** · default severity: critical · confidence: high · CWE-538
+
+A secret was committed at some point. Even if the current code no longer has it, anyone who clones the repo can read every past commit.
+
+**Fix:** Rotate the secret first (that is the real fix). Then optionally rewrite history with `git filter-repo` and force-push, and ask collaborators to re-clone.
+
+### git/sensitive-file
+
+**Sensitive file in the repository** · default severity: critical · confidence: high · CWE-538
+
+This kind of file holds credentials, keys or private data and should never be in version control.
+
+**Fix:** Remove it from git (`git rm --cached <file>`), add it to .gitignore, rotate any credential it contains, and purge it from history (git filter-repo) if the repo was ever shared.
+
+## Ship readiness
+
+### ready/build-checks-disabled
+
+**Type/lint errors ignored during build** · default severity: low · confidence: high
+
+Shipping with type errors ignored hides real bugs, including security checks that silently stopped compiling as intended.
+
+**Fix:** Remove `ignoreBuildErrors` / `ignoreDuringBuilds` and fix the errors.
+
+### ready/debug-endpoint
+
+**Debug/test endpoint will ship to production** · default severity: medium · confidence: high · CWE-489
+
+Routes like /api/test, /api/debug or /api/seed are usually written without auth and do things (reset data, dump env, seed users) nobody should be able to trigger in production.
+
+**Fix:** Delete it, or guard it: `if (process.env.NODE_ENV === "production") return new Response(null, { status: 404 })` plus an auth check.
+
+### ready/env-dump
+
+**Endpoint returns environment variables** · default severity: critical · confidence: high · CWE-215
+
+Returning `process.env` (or a large part of it) from an endpoint hands every server secret to whoever calls it.
+
+**Fix:** Remove it. If you need a health check, return only a fixed status.
+
+### ready/localhost-url
+
+**Hardcoded localhost URL** · default severity: low · confidence: high
+
+A localhost URL in app code breaks in production (or silently calls nothing).
+
+**Fix:** Use an env var such as `process.env.NEXT_PUBLIC_APP_URL`, or relative URLs.
+
+### ready/no-env-example
+
+**No .env.example** · default severity: low · confidence: high
+
+Without a template, collaborators (and AI assistants) guess variable names and tend to paste real secrets into committed files.
+
+**Fix:** Commit a .env.example with every variable name and empty or dummy values. `preflight --fix` creates one from your .env.
+
+### ready/secrets-in-logs
+
+**Secrets or credentials written to logs** · default severity: medium · confidence: high · CWE-532
+
+Logs end up in hosting dashboards, log drains and error trackers that many people and tools can read.
+
+**Fix:** Log ids and statuses, never tokens, passwords, API keys or full env.
+
+### ready/security-todo
+
+**Unfinished security work in a TODO** · default severity: low · confidence: medium
+
+A TODO/FIXME mentions auth, validation, permissions or rate limiting, which usually means the protection is not there yet.
+
+**Fix:** Finish it or open a tracked issue before launch.
+
+## Live site
+
+### live/clickjacking
+
+**Page can be framed by other sites** · default severity: medium · confidence: high · CWE-1021
+
+No X-Frame-Options or CSP frame-ancestors, so attackers can load your app in an invisible iframe and trick users into clicking (clickjacking).
+
+**Fix:** Send `Content-Security-Policy: frame-ancestors 'none'` (or `X-Frame-Options: DENY`).
+
+### live/cors-reflects-origin
+
+**CORS reflects any origin with credentials** · default severity: high · confidence: high · CWE-942
+
+The server echoed an arbitrary Origin back with Access-Control-Allow-Credentials: true, so any website can read authenticated responses.
+
+**Fix:** Allowlist exact origins.
+
+### live/exposed-file
+
+**Sensitive file publicly downloadable** · default severity: critical · confidence: high · CWE-538
+
+A file that should never be served is available on your domain.
+
+**Fix:** Remove it from the deployed output / public folder, block the path at the server, and rotate anything it contained.
+
+### live/firebase-rtdb-open
+
+**Firebase Realtime Database is world-readable** · default severity: critical · confidence: high · CWE-284
+
+The database returned data to an unauthenticated request.
+
+**Fix:** Fix database.rules.json so reads require auth and ownership, then deploy the rules.
+
+### live/firebase-storage-listable
+
+**Firebase Storage bucket can be listed by anyone** · default severity: high · confidence: high · CWE-284
+
+An unauthenticated request listed files in your storage bucket.
+
+**Fix:** Fix storage.rules so list/read require auth and ownership.
+
+### live/firestore-readable
+
+**Firestore collection readable without auth** · default severity: high · confidence: high · CWE-284
+
+An unauthenticated REST request returned documents from this collection.
+
+**Fix:** Fix firestore.rules for this collection so reads require auth and ownership.
+
+### live/insecure-cookie
+
+**Session-like cookie without security flags** · default severity: medium · confidence: high · CWE-1004
+
+A cookie that looks like a session is missing HttpOnly, Secure or SameSite.
+
+**Fix:** Set `HttpOnly; Secure; SameSite=Lax` on every auth/session cookie.
+
+### live/missing-csp
+
+**No Content-Security-Policy** · default severity: medium · confidence: high · CWE-1021
+
+Without a CSP, any injected script runs with full access to your users' sessions.
+
+**Fix:** Start with `default-src 'self'; script-src 'self' 'nonce-...'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'` and tighten from there.
+
+### live/missing-hsts
+
+**No Strict-Transport-Security header** · default severity: low · confidence: high · CWE-319
+
+Without HSTS, browsers will try http:// first, which allows SSL-stripping attacks on public Wi-Fi.
+
+**Fix:** Send `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload`.
+
+### live/missing-nosniff
+
+**No X-Content-Type-Options: nosniff** · default severity: low · confidence: high · CWE-693
+
+Browsers may guess content types, turning uploaded files into executable scripts.
+
+**Fix:** Send `X-Content-Type-Options: nosniff`.
+
+### live/missing-referrer-policy
+
+**No Referrer-Policy** · default severity: low · confidence: high · CWE-200
+
+Full URLs (which can include tokens or ids) leak to every third-party site you link to or load.
+
+**Fix:** Send `Referrer-Policy: strict-origin-when-cross-origin`.
+
+### live/no-https-redirect
+
+**Site reachable over plain HTTP** · default severity: medium · confidence: high · CWE-319
+
+The http:// version of the site serves content instead of redirecting to https://, so the first request (and any cookies sent with it) travel unencrypted.
+
+**Fix:** Redirect all http:// traffic to https:// with a 301/308 at your host or CDN, and add HSTS.
+
+### live/secret-in-bundle
+
+**Secret shipped in production JavaScript** · default severity: critical · confidence: high · CWE-200
+
+A credential is inside the JavaScript your site serves to every visitor.
+
+**Fix:** Rotate it now, move the call that needs it to a server route, and remove the public env var that carried it.
+
+### live/source-maps-exposed
+
+**Source maps downloadable in production** · default severity: medium · confidence: high · CWE-540
+
+Anyone can reconstruct your original source code from the public .map files.
+
+**Fix:** Stop publishing source maps (or upload them privately to your error tracker).
+
+### live/supabase-schema-exposed
+
+**Supabase API schema listable with the anon key** · default severity: low · confidence: high · CWE-200
+
+The REST root returns your full schema (tables, columns, functions) to anyone, which is a map for attackers.
+
+**Fix:** Keep non-public tables in a schema that is not exposed, and make sure every exposed table has RLS.
+
+### live/supabase-table-readable
+
+**Supabase table returns rows to anonymous visitors** · default severity: high · confidence: high · CWE-284
+
+Using only the public anon key from your frontend, this table returned data. Anyone can dump it with one curl command.
+
+**Fix:** Enable RLS on the table and scope SELECT policies to the owner, or revoke anon access if it should not be public.
+
+### live/version-disclosure
+
+**Server software version disclosed** · default severity: low · confidence: high · CWE-200
+
+Headers like X-Powered-By or a versioned Server header tell attackers exactly which exploits to try.
+
+**Fix:** Remove them (`poweredByHeader: false` in next.config, `app.disable("x-powered-by")` in Express).
+
+### live/weak-csp
+
+**Content-Security-Policy allows inline or eval scripts** · default severity: low · confidence: high · CWE-1021
+
+`unsafe-inline`/`unsafe-eval` in script-src cancel most of the XSS protection a CSP gives.
+
+**Fix:** Use nonces or hashes for inline scripts and drop unsafe-eval.

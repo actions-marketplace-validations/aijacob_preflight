@@ -1,0 +1,275 @@
+<div align="center">
+
+<img src=".claude-plugin/icon.png" width="96" alt="preflight logo">
+
+# preflight
+
+**Your vibe-coded app is leaking. Find out before launch, not after.**
+
+A security audit for apps built with Claude, Cursor, Lovable, Bolt and friends.
+One command finds the leaked keys, open databases and unprotected endpoints that AI coding tools leave behind, fixes them with you, and gives your app a ship score.
+
+[![MIT license](https://img.shields.io/badge/license-MIT-2ea44f)](LICENSE)
+[![Node 18+](https://img.shields.io/badge/node-%3E%3D18-339933)](package.json)
+[![Zero dependencies](https://img.shields.io/badge/dependencies-0-1f6feb)](package.json)
+[![Claude skill](https://img.shields.io/badge/Claude-skill%20%2B%20plugin-d97757)](skills/preflight/SKILL.md)
+[![preflight](https://img.shields.io/badge/preflight-100%2F100%20A-2ea44f)](#ship-score-and-badge)
+
+</div>
+
+```text
+$ npx github:aijacob/preflight
+
+ preflight 1.0.0  ·  my-saas
+ Next.js 15.1.2 · Supabase · Stripe · OpenAI  ·  27 files  ·  0.1s  ·  189 rules
+
+  CRITICAL   Supabase table without Row Level Security  database/rls-disabled
+   supabase/migrations/20250101000000_init.sql:1
+   Table `profiles` is in the public schema without Row Level Security.
+   Anyone with your anon key can read and modify every row.
+
+  CRITICAL   Secret in a browser-exposed env variable  exposure/public-env-secret
+   .env.local:3
+   `NEXT_PUBLIC_OPENAI_API_KEY` holds OpenAI API key, and the NEXT_PUBLIC_ prefix
+   bundles it into client JavaScript (value sk-proj-BRIs…Qv (100 chars)).
+
+  CRITICAL   Stripe webhook without signature verification  payments/stripe-webhook-unverified
+   src/app/api/webhooks/stripe/route.ts:1
+   Anyone can POST a fake `checkout.session.completed` and get your product for free.
+
+ HIGH  AI endpoint without rate limiting  ai/no-rate-limit
+   src/app/api/chat/route.ts:7
+   `/api/chat` calls an AI model with no auth and no rate limit.
+   Anyone on the internet can spend your API credits.
+ ...
+ ────────────────────────────────────────────────────────────────
+ Ship score  0/100  F     17 critical   17 high  16 medium  6 low
+ Do not ship. Fix the critical findings first: they are exploitable today.
+```
+
+Try it on a deliberately broken sample app (every credential in it is a random fake):
+
+```bash
+npx github:aijacob/preflight demo
+```
+
+## Why
+
+AI tools write working apps fast. They also write the same security mistakes over and over: the Supabase table with RLS off, the `NEXT_PUBLIC_` OpenAI key, the webhook that trusts any JSON, the server action anyone can call, the chat endpoint with no rate limit that turns into a four-figure bill overnight. Generic scanners miss most of these because they are not about bad code. They are about a modern stack wired together slightly wrong.
+
+preflight knows that stack. It reads your migrations, your Firebase rules, your route handlers and Server Actions, your env files and your git history, the way an attacker would.
+
+## Install
+
+### As a Claude Code plugin (skill + secret guard)
+
+```text
+/plugin marketplace add aijacob/preflight
+/plugin install preflight@preflight
+```
+
+Then ask Claude: **"run preflight on this app"** or **"do a Fort Knox security audit"**. Claude runs the scanner, verifies each finding in your code, fixes them in order of risk, re-scans, and tells you which keys you need to rotate.
+
+The plugin also installs the **preflight guard**, a hook that stops Claude from:
+
+- writing a live API key into a source file,
+- putting a secret in a `NEXT_PUBLIC_` / `VITE_` variable,
+- staging a `.env` file, or committing credentials.
+
+### As a skill only
+
+Copy `skills/preflight` into `~/.claude/skills/` (or your project's `.claude/skills/`), or use any Agent Skills installer:
+
+```bash
+npx skills add aijacob/preflight
+```
+
+### As a CLI (no AI needed)
+
+```bash
+npx github:aijacob/preflight            # scan the current folder
+npx github:aijacob/preflight ./my-app   # scan another folder
+```
+
+Node 18.17+. Zero dependencies. Runs entirely on your machine; it only touches the network when you ask for live checks.
+
+## What it checks
+
+189 rules across 14 areas, tuned against real open-source apps to keep noise low.
+
+| Area | Examples |
+|---|---|
+| **Secrets** (60 providers) | Stripe, OpenAI, Anthropic, AWS, GitHub, Supabase `service_role` and `sb_secret_`, SendGrid, Slack, Twilio, database URLs with passwords, private keys, hardcoded fallbacks like `process.env.JWT_SECRET \|\| "dev"` |
+| **Client exposure** | Secrets in `NEXT_PUBLIC_` / `VITE_` / `EXPO_PUBLIC_` vars, `process.env` inlined into bundles, admin clients imported by client components, committed or un-ignored `.env` files |
+| **Database access** | Supabase tables without RLS, policies that are `true` or never check the user, "any logged-in user" policies, `user_metadata` in policies, SECURITY DEFINER RPCs, views that bypass RLS, public buckets, Firebase test mode and open rules |
+| **Auth & access control** | Mutating routes and Server Actions with no auth, `userId`/`role` taken from the request body, mass assignment, IDOR, unprotected admin areas, `jwt.decode` for auth, `alg: none`, weak/hardcoded signing secrets, plaintext passwords, `Math.random()` tokens, `getSession()` trusted on the server |
+| **Payments & webhooks** | Stripe webhooks without `constructEvent`, signature checked against re-serialized JSON, unverified Clerk/Svix/GitHub/Shopify webhooks, prices taken from the client, fulfilment on the success page |
+| **AI cost & abuse** | API keys in the browser, AI endpoints with no auth or rate limit (denial of wallet), client-chosen models, user input in system prompts, LLM features with shell access |
+| **Injection** | SQL/NoSQL injection, command injection, SSRF, path traversal, `eval`, XSS (`dangerouslySetInnerHTML`, `v-html`, `innerHTML`), open redirects, unsafe deserialization, prototype pollution. JS/TS, Python and PHP |
+| **Web hardening** | CORS `*` with credentials, missing CSP/clickjacking protection, public source maps, debug mode, disabled TLS verification, open image proxies, Server Actions accepting any origin |
+| **Supply chain** | Vulnerable Next.js versions (including CVE-2025-29927 and React2Shell CVE-2025-55182, through the November 2026 release), vulnerable `react-server-dom-*` and `sharp`, live `npm/pnpm/yarn audit`, packages that do not exist on the registry (AI hallucinations), typosquats, unpinned versions, missing lockfiles |
+| **Infrastructure** | Secrets baked into Docker images, `.env` copied into images, root containers, databases published on `0.0.0.0`, default passwords in compose files |
+| **CI/CD** | `pull_request_target` pwn requests, `${{ github.event.* }}` script injection, unpinned third-party actions, `write-all` tokens, secrets echoed to logs |
+| **Repository hygiene** | Committed SSH keys, keystores, Terraform state, `.npmrc` tokens, database dumps, and secrets buried in git history |
+| **Ship readiness** | Debug/seed endpoints, routes that return `process.env`, secrets in logs, hardcoded localhost URLs, ignored build errors, security TODOs |
+| **Live site** (`probe`) | Missing headers, secrets in production JavaScript, public source maps, exposed `/.env` and `/.git/`, Supabase tables readable with your anon key, world-readable Firebase |
+
+Full catalog: [docs/rules.md](docs/rules.md), or `preflight rules` and `preflight explain <rule-id>`.
+
+## Fort Knox mode
+
+```bash
+npx github:aijacob/preflight --fort-knox --html report.html --badge preflight-badge.svg
+```
+
+Everything above, plus:
+
+- **Full git history scan.** A key you deleted last month is still in every clone.
+- **Live dependency audit** with your package manager's audit command.
+- **Registry verification**: every dependency must exist on npm/PyPI and not be days old, which catches AI-hallucinated package names before an attacker registers them.
+- Fails on **medium** and above.
+
+With the Claude skill, Fort Knox also walks through a [manual review checklist](skills/preflight/references/fort-knox-review.md): the authorization matrix for every endpoint, tenant isolation, session settings, abuse limits, secrets inventory, backups and incident response. A project is only certified "Fort Knox" when the scan is clean and every checklist item is verified or explicitly accepted.
+
+## Live probe
+
+```bash
+npx github:aijacob/preflight probe https://your-app.com            # passive
+npx github:aijacob/preflight probe https://your-app.com --owner    # you own it: go deeper
+```
+
+**Passive** checks only what any browser downloads: security headers, cookies, CORS, and every same-site JavaScript bundle (including all Next.js route chunks) for leaked secrets and public source maps.
+
+**`--owner`** is for sites you own or are authorized to test. It also checks for exposed files (`/.env`, `/.git/config`, database dumps) with a soft-404 baseline so SPA catch-alls do not cause false alarms, tests whether your Supabase tables return rows to the public anon key found in your bundle, and whether Firebase Realtime Database or Storage is world-readable. It is strictly read-only, requests at most one row, and never stores or prints row data, only table and column names.
+
+## Ship score and badge
+
+Every scan ends with a score from 0 to 100 and a grade. Any critical finding caps the score at 39; any high finding caps it at 79. Low-confidence findings count less. The formula is in [`score.mjs`](skills/preflight/scripts/lib/score.mjs), so the number is explainable.
+
+```bash
+npx github:aijacob/preflight --badge preflight-badge.svg
+```
+
+prints a Markdown badge for your README. Show the world you checked.
+
+## In CI and before every commit
+
+**GitHub Action** (uploads results to code scanning and writes a job summary):
+
+```yaml
+permissions:
+  contents: read
+  security-events: write
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: aijacob/preflight@v1
+        with:
+          fail-on: high        # critical | high | medium | low | none
+          # fort-knox: 'true'
+```
+
+**Git pre-commit hook** (scans exactly what is staged, from the index):
+
+```bash
+npx github:aijacob/preflight init --hook
+```
+
+**[pre-commit](https://pre-commit.com) framework:**
+
+```yaml
+repos:
+  - repo: https://github.com/aijacob/preflight
+    rev: v1.0.0
+    hooks:
+      - id: preflight
+```
+
+**Only what changed in a PR:** `preflight --diff origin/main`.
+
+## Config, suppressions and baselines
+
+`.preflightrc.json` (or a `"preflight"` key in package.json):
+
+```json
+{
+  "ignore": ["legacy/**", "**/*.generated.ts"],
+  "failOn": "high",
+  "rules": {
+    "web/*": "low",
+    "ready/localhost-url": "off"
+  },
+  "baseline": ".preflight-baseline.json"
+}
+```
+
+Suppress a verified false positive on its line, with a reason:
+
+```ts
+dangerouslySetInnerHTML={{ __html: trustedSvg }} // preflight-ignore injection/xss -- generated from our own icon set
+```
+
+```sql
+-- preflight-ignore-next-line database/policy-public-read -- product catalog is public on purpose
+create policy "Public products" on public.products for select using (true);
+```
+
+Adopting preflight on a big codebase? Accept today's findings and fail only on new ones:
+
+```bash
+preflight --update-baseline          # writes .preflight-baseline.json
+preflight --baseline .preflight-baseline.json
+```
+
+Suppressed and baselined findings are counted in every report, so nothing disappears silently.
+
+## Outputs
+
+| Flag | Output |
+|---|---|
+| (default) | Colored terminal report |
+| `--format json` / `--json file` | Machine-readable results |
+| `--sarif file` | SARIF 2.1.0 for GitHub code scanning and other tools |
+| `--md file` | Markdown (PR comments, job summaries) |
+| `--html file` | Single-file HTML report to share with your team or client |
+| `--badge file.svg` | Score badge |
+| `--quiet` | One-line summary |
+
+Exit codes: `0` passed, `1` findings at or above `--fail-on` (default `high`), `2` usage or runtime error.
+
+`preflight --fix` applies only safe, mechanical fixes: adds env patterns to `.gitignore`, untracks committed `.env` files (they stay on disk), and creates `.env.example` from your real env file with the values removed. It never edits application code. That is the skill's job, with you in the loop.
+
+## Privacy and safety
+
+- Runs locally. No telemetry. Network only for `--deps`, `--verify-deps`, `--fort-knox` and `probe`.
+- Secrets are masked in every output format (terminal, JSON, SARIF, Markdown, HTML). Tests assert that no raw secret ever appears in a report.
+- The scanner never modifies your code unless you pass `--fix`, and even then only the files listed above.
+- `probe --owner` is read-only and limited to one row per table. Only use it on systems you own or are authorized to test.
+- Symlinks are never followed, so a repository cannot pull a file from elsewhere on your machine (such as `~/.aws/credentials`) into a report.
+- Hostile input cannot stall a scan or a CI job: files over 1.5 MB are skipped, and scan time grows linearly with file size (tested with 1.4 MB crafted files in every language preflight reads).
+
+## Accuracy
+
+preflight is pattern-based static analysis with light data-flow tracking, plus optional live checks. Every finding has a **confidence** (high, medium, low) and low-confidence findings weigh less in the score. Provider secret patterns are prefix-anchored and checked for entropy and placeholders, and every test run generates 1,500 random fake keys to make sure none slip through. Rules were tuned against 19 real open-source projects built with Next.js, Supabase, Firebase, Express, NestJS, FastAPI, Django and Laravel.
+
+It is not a penetration test. It catches the common, high-impact mistakes fast; business-logic flaws and complex authorization still need human review. The Fort Knox checklist covers what to look at, and for apps handling money or health data, a professional review is worth it.
+
+The offline advisory data for Next.js is a snapshot (reviewed 2026-12-08). Next.js publishes scheduled monthly security releases, so use `--deps` (or `--fort-knox`) for live vulnerability data.
+
+## Development
+
+```bash
+npm test            # 50+ tests, no dependencies
+npm run selfscan    # preflight scans itself
+npm run docs        # regenerate docs/rules.md and the rotation table
+```
+
+Rules live in [`skills/preflight/scripts/lib/rules/`](skills/preflight/scripts/lib/rules). Each rule has an id, severity, confidence, explanation and fix. See [CONTRIBUTING.md](CONTRIBUTING.md) to add one.
+
+## License
+
+MIT © 2026 [Athul Iyju Jacob](https://athuliyjujacob.com)

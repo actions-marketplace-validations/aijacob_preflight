@@ -1,7 +1,7 @@
 {
   "name": "preflight",
   "displayName": "Preflight",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Pre-launch security audit for AI-built apps. Finds leaked keys, Supabase tables without RLS, open Firebase rules, unprotected routes, unverified Stripe webhooks and AI endpoints anyone can drain, fixes them, and scores the app 0-100. Includes a guard hook that stops Claude from writing or committing live secrets.",
   "author": {
     "name": "Athul Iyju Jacob",

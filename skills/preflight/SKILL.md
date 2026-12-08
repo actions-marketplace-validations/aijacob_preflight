@@ -52,7 +52,7 @@ Things only the user can do (revoke keys, change dashboard settings, buy a plan,
 node <skill-dir>/scripts/preflight.mjs <project> --history --deps --verify-deps --compare /tmp/preflight-before.json --json /tmp/preflight-after.json --html preflight-report.html
 ```
 
-The output starts with "Since the last scan": what is fixed, still open and new. A new finding means a fix introduced a problem: fix it. Then run the project's own tests, typecheck and build. Repeat until there are no critical or high findings and the build passes, or explain clearly why something remains.
+The output starts with "Since the last scan": what is fixed, what was suppressed (accepted, not fixed), what is still open and what is new. A new finding means a fix introduced a problem: fix it. Never report a suppressed finding as fixed. If checklist item 21 says the audit could not run, run the package manager's audit by hand and report its result. Then run the project's own tests, typecheck and build. Repeat until there are no critical or high findings and the build passes, or explain clearly why something remains.
 
 ### 4. Report: Fixed, Open, Verified
 

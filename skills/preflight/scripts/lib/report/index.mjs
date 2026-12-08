@@ -121,9 +121,11 @@ function prettyChecklist(items, sum, c, dim) {
 
 function prettyCompare(cmp, score, c, dim) {
   const out = [];
-  const delta = cmp.previousScore == null ? '' : ` (score ${cmp.previousScore} → ${score.value})`;
-  out.push(` ${c('1', 'Since the last scan')}${dim(delta)}  ${c('32', `${cmp.fixed.length} fixed`)} · ${cmp.open.length} still open · ${cmp.new.length ? c('1;31', `${cmp.new.length} new`) : '0 new'}`);
+  const sup = cmp.suppressed?.length || 0;
+  const delta = cmp.previousScore == null ? '' : ` (score ${cmp.previousScore} → ${score.value}${sup ? `, with ${sup} suppressed` : ''})`;
+  out.push(` ${c('1', 'Since the last scan')}${dim(delta)}  ${c('32', `${cmp.fixed.length} fixed`)} · ${sup ? c('33', `${sup} suppressed, not fixed`) + ' · ' : ''}${cmp.open.length} still open · ${cmp.new.length ? c('1;31', `${cmp.new.length} new`) : '0 new'}`);
   for (const f of cmp.fixed.slice(0, 12)) out.push(`  ${c('32', '✓')} ${f.title}  ${dim(loc(f))}`);
+  if (sup) out.push(`  ${c('33', '~')} ${sup} finding${sup > 1 ? 's' : ''} suppressed or baselined since the last scan ${dim('(accepted, not fixed: see the suppressed list in the JSON report)')}`);
   if (cmp.fixed.length > 12) out.push(`  ${dim(`+ ${cmp.fixed.length - 12} more fixed`)}`);
   for (const f of cmp.new.slice(0, 12)) out.push(`  ${c('1;31', '+')} ${f.title}  ${dim(loc(f))}  ${dim('(new)')}`);
   out.push('');
@@ -150,7 +152,7 @@ export function json(result) {
     findings: result.findings.map(publicFinding),
     checklist: result.checklist || undefined,
     checklistSummary: result.checklistSummary || undefined,
-    compare: result.compare ? { previousScore: result.compare.previousScore, previousScannedAt: result.compare.previousScannedAt, fixed: result.compare.fixed, open: result.compare.open.map(publicFinding), new: result.compare.new.map(publicFinding) } : undefined,
+    compare: result.compare ? { previousScore: result.compare.previousScore, previousScannedAt: result.compare.previousScannedAt, fixed: result.compare.fixed, suppressed: result.compare.suppressed, open: result.compare.open.map(publicFinding), new: result.compare.new.map(publicFinding) } : undefined,
     suppressed: result.suppressed.map((f) => ({ ...publicFinding(f), suppressedBy: f.suppressedBy })),
     baselined: result.baselined.map(publicFinding),
     notes: result.notes,
@@ -174,8 +176,9 @@ export function markdown(result) {
   if (result.compare) {
     const c = result.compare;
     out.push('## Since the last scan', '');
-    out.push(`${c.previousScore == null ? '' : `Score ${c.previousScore} → ${s.value}. `}**${c.fixed.length} fixed** · ${c.open.length} still open · ${c.new.length} new`, '');
+    out.push(`${c.previousScore == null ? '' : `Score ${c.previousScore} → ${s.value}${c.suppressed.length ? ` (with ${c.suppressed.length} suppressed)` : ''}. `}**${c.fixed.length} fixed** · ${c.suppressed.length} suppressed, not fixed · ${c.open.length} still open · ${c.new.length} new`, '');
     for (const f of c.fixed) out.push(`- Fixed: ${mdEsc(f.title)} (\`${f.ruleId}\`, \`${mdEsc(loc(f))}\`)`);
+    for (const f of c.suppressed) out.push(`- Suppressed (not fixed): ${mdEsc(f.title)} (\`${f.ruleId}\`, \`${mdEsc(loc(f))}\`)`);
     for (const f of c.new) out.push(`- New: ${mdEsc(f.title)} (\`${f.ruleId}\`, \`${mdEsc(loc(f))}\`)`);
     out.push('');
   }
@@ -286,8 +289,8 @@ function htmlChecklist(items, sum) {
 }
 
 function htmlCompare(cmp, s) {
-  const li = (f, kind) => `<li class="${kind}"><span>${kind === 'fixed' ? 'Fixed' : 'New'}</span>${h(f.title)} <code>${h(loc(f))}</code></li>`;
-  return `<section class="compare"><h2>Since the last scan<span class="count">${cmp.previousScore == null ? '' : `score ${cmp.previousScore} → ${s.value} · `}${cmp.fixed.length} fixed · ${cmp.open.length} still open · ${cmp.new.length} new</span></h2><ul>${cmp.fixed.map((f) => li(f, 'fixed')).join('')}${cmp.new.map((f) => li(f, 'new')).join('')}</ul></section>`;
+  const li = (f, kind) => `<li class="${kind}"><span>${{ fixed: 'Fixed', suppressed: 'Accepted', new: 'New' }[kind]}</span>${h(f.title)} <code>${h(loc(f))}</code></li>`;
+  return `<section class="compare"><h2>Since the last scan<span class="count">${cmp.previousScore == null ? '' : `score ${cmp.previousScore} → ${s.value}${cmp.suppressed.length ? ` with ${cmp.suppressed.length} suppressed` : ''} · `}${cmp.fixed.length} fixed · ${cmp.suppressed.length} suppressed · ${cmp.open.length} still open · ${cmp.new.length} new</span></h2><ul>${cmp.fixed.map((f) => li(f, 'fixed')).join('')}${cmp.suppressed.map((f) => li(f, 'suppressed')).join('')}${cmp.new.map((f) => li(f, 'new')).join('')}</ul></section>`;
 }
 
 export function html(result) {
@@ -392,7 +395,8 @@ pre{background:var(--code);border-radius:6px;padding:8px 12px;margin:8px 0 0;fon
 .compare ul{list-style:none;margin:0;padding:0}
 .compare li{padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
 .compare li span{display:inline-block;width:56px;font-size:12px;font-weight:600}
-.compare li.fixed span{color:var(--clear)}.compare li.new span{color:var(--critical)}
+.compare li.fixed span{color:var(--clear)}.compare li.suppressed span{color:var(--medium)}.compare li.new span{color:var(--critical)}
+.compare li span{width:72px}
 @media (max-width:640px){.checklist .cg{display:none}.checklist .cs{width:auto}}
 footer{margin-top:48px;padding-top:16px;border-top:1px solid var(--line);font-size:13px;color:var(--ink-3)}
 footer ul{list-style:none;margin:0 0 12px;padding:0}

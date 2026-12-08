@@ -200,6 +200,8 @@ const SEV_MAP = { critical: 'critical', high: 'high', moderate: 'medium', medium
 export async function npmAudit(ctx) {
   const out = [];
   const notes = [];
+  let ran = 0;
+  let failed = 0;
   for (const lock of ctx.lockfiles) {
     const dir = lock.path.includes('/') ? lock.path.slice(0, lock.path.lastIndexOf('/')) : '';
     const cwd = join(ctx.root, dir);
@@ -210,11 +212,13 @@ export async function npmAudit(ctx) {
     else continue;
     let stdout = '';
     try {
-      ({ stdout } = await execFileP(cmd[0], cmd[1], { cwd, maxBuffer: 64 * 1024 * 1024, timeout: 120000 }));
+      // On Windows npm/pnpm/yarn are .cmd shims that execFile cannot start without a shell. The arguments are fixed strings.
+      ({ stdout } = await execFileP(cmd[0], cmd[1], { cwd, maxBuffer: 64 * 1024 * 1024, timeout: 120000, shell: process.platform === 'win32' }));
     } catch (e) {
       stdout = e.stdout || ''; // audit exits non-zero when it finds vulnerabilities
       if (!stdout) {
-        notes.push(`${cmd[0]} audit failed in ${dir || '.'}: ${(e.stderr || e.message || '').split('\n')[0]}`);
+        notes.push(`${cmd[0]} audit could not run in ${dir || '.'}: ${(e.stderr || e.message || '').split('\n')[0]}`);
+        failed++;
         continue;
       }
     }
@@ -223,8 +227,10 @@ export async function npmAudit(ctx) {
       json = JSON.parse(stdout);
     } catch {
       notes.push(`${cmd[0]} audit returned unreadable output in ${dir || '.'}.`);
+      failed++;
       continue;
     }
+    ran++;
     if (json.vulnerabilities) {
       for (const [name, vuln] of Object.entries(json.vulnerabilities)) {
         const advisories = (vuln.via || []).filter((x) => typeof x === 'object');
@@ -252,7 +258,7 @@ export async function npmAudit(ctx) {
       }
     }
   }
-  return { findings: out, notes };
+  return { findings: out, notes, ran, failed };
 }
 
 async function getJson(url, headers = {}) {

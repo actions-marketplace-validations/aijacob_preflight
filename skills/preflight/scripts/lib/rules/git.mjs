@@ -95,6 +95,7 @@ export function scanHistory(ctx, { maxCommits = 0 } = {}) {
     let buf = '';
     let commits = 0;
     const currentSecrets = ctx._currentSecretHashes || new Set();
+    const alsoInHistory = new Map();
     const handle = (line) => {
       if (line.startsWith('@@PFCOMMIT ')) {
         [, commit, date] = line.split(' ');
@@ -112,11 +113,15 @@ export function scanHistory(ctx, { maxCommits = 0 } = {}) {
         const key = sha(hit.secret);
         if (seen.has(key)) continue;
         seen.add(key);
-        const stillInCode = currentSecrets.has(key);
+        // A secret that is still in the current code is reported once, on its current-code finding, with this commit as evidence.
+        if (currentSecrets.has(key)) {
+          alsoInHistory.set(key, { commit: commit.slice(0, 8), date: date.slice(0, 10), file });
+          continue;
+        }
         out.push(finding('git/secret-in-history', {
           path: file,
           severity: hit.severity === 'critical' ? 'critical' : 'high',
-          message: `${hit.name} (${hit.masked}) was committed in ${commit.slice(0, 8)} (${date.slice(0, 10)}) in \`${file}\`${stillInCode ? '. It is also still in the current code' : ', and later removed: it is still readable in history'}.`,
+          message: `${hit.name} (${hit.masked}) was committed in ${commit.slice(0, 8)} (${date.slice(0, 10)}) in \`${file}\`, and later removed: it is still readable in history.`,
           fix: `Rotate it: ${hit.rotate} Then consider purging history with git filter-repo.`,
           snippet: `${file} @ ${commit.slice(0, 8)}`,
           matchKey: key,
@@ -134,8 +139,8 @@ export function scanHistory(ctx, { maxCommits = 0 } = {}) {
     });
     child.on('close', () => {
       if (buf) handle(buf);
-      resolve({ findings: out, notes: [`History scan covered ${commits} commit(s).`] });
+      resolve({ findings: out, notes: [`History scan covered ${commits} commit(s).`], alsoInHistory });
     });
-    child.on('error', () => resolve({ findings: out, notes: ['git is not available: history scan skipped.'] }));
+    child.on('error', () => resolve({ findings: out, notes: ['git is not available: history scan skipped.'], alsoInHistory, failed: true }));
   });
 }

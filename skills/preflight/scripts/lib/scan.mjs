@@ -22,7 +22,7 @@ import { score } from './score.mjs';
 import { buildChecklist, checklistSummary, compare, loadPrevious } from './checklist.mjs';
 import { SEVERITY_RANK, sha } from './util.mjs';
 
-export const VERSION = '1.1.0';
+export const VERSION = '1.1.1';
 
 const CHECKERS = [
   ['secrets', checkSecrets],
@@ -101,11 +101,19 @@ export async function runScan(rootArg, options = {}) {
     const h = await scanHistory(ctx, { maxCommits: options.maxCommits || 0 });
     findings.push(...h.findings);
     notes.push(...h.notes);
+    ctx._historyRan = !h.failed;
+    for (const f of findings) {
+      const hit = f.secretKey && h.alsoInHistory?.get(f.secretKey);
+      if (!hit) continue;
+      f.inHistory = hit;
+      f.message += ` It is also in git history (first committed in ${hit.commit}, ${hit.date}), so removing it from the code is not enough: rotate it.`;
+    }
   }
   if (options.deps) {
     const a = await npmAudit(ctx);
     findings.push(...a.findings);
     notes.push(...a.notes);
+    ctx._audit = { ran: a.ran, failed: a.failed };
     if (!ctx.lockfiles.length) notes.push('Dependency audit skipped: no lockfile found.');
   }
   if (options.verifyDeps) {
@@ -143,7 +151,7 @@ export async function runScan(rootArg, options = {}) {
   let comparison = null;
   if (options.compare) {
     const prev = loadPrevious(resolve(options.compare));
-    comparison = compare(prev, active);
+    comparison = compare(prev, active, [...suppressed, ...baselined]);
   }
   const checklist = buildChecklist(ctx, active, options, comparison);
   return {

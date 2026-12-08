@@ -39,8 +39,17 @@ export function checkInfra(ctx) {
       }
       const stages = code.split(/^\s*FROM\s+/im);
       const last = stages[stages.length - 1] || '';
-      if (stages.length > 1 && !/^\s*USER\s+(?!root\b|0\b)\S+/im.test(last) && !/distroless[^\n]{0,800}nonroot|:nonroot|chainguard/i.test(last.split('\n')[0])) {
-        out.push(finding('infra/dockerfile-root', { file: f, line: 1, matchKey: f.path }));
+      if (stages.length > 1 && !/^\s*USER\s+(?!root\b|0\b)\S+/im.test(last) && !/distroless[^\n]{0,800}nonroot|:nonroot|chainguard|-unprivileged|rootless/i.test(last.split('\n')[0])) {
+        const froms = [...matches(code, /^[ \t]*FROM[ \t]+(?:--\S+[ \t]+)*(\S+)(?:[ \t]+AS[ \t]+(\S+))?/gim)];
+        const lastFrom = froms[froms.length - 1];
+        const multi = froms.length > 1;
+        const stage = lastFrom ? `\`FROM ${lastFrom[1]}${lastFrom[2] ? ` AS ${lastFrom[2]}` : ''}\`` : 'the final stage';
+        out.push(finding('infra/dockerfile-root', {
+          file: f,
+          index: lastFrom ? lastFrom.index : 0,
+          message: `The final stage (${stage}) never switches to a non-root USER, so the container runs as root.${multi ? ' A USER set in an earlier build stage does not carry over to the final image.' : ''}`,
+          matchKey: f.path,
+        }));
       }
     }
     if (f.lang === 'yaml' && /(^|\/)(docker-)?compose[\w.-]*\.ya?ml$/.test(f.path)) {

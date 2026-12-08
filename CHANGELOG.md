@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.1.1 (2026-12-08)
+
+Fixes from a real-world report: 13 false positives, one false negative and a misleading re-scan summary on a TypeScript pnpm workspace.
+
+- `secrets/database-url`: a connection string whose host is filled in at runtime (`${host}`, `{host}`, `%s`) is no longer reported as a remote database. It is medium with low confidence, or low when it belongs to a throwaway test container or the password equals the user name.
+- Helper files named `testing.ts`, `test-utils.ts`, `test-helpers.ts`, `test-setup.ts`, `global-setup.ts` and `conftest.py` are treated as test files.
+- `--history`: a secret that is still in the current code is reported once, on its current-code finding, with the commit as evidence. Only secrets that were removed but remain in history get their own `git/secret-in-history` finding. Checklist item 24 still fails while such a secret exists.
+- `injection/path-traversal`: `sendFile` and `download` only count on a framework response object (`res.sendFile`, `reply.sendFile`), never on a local helper or its declaration.
+- `auth/mass-assignment`: `data: body` only counts inside an ORM write call, and never for raw-body routes where `req.body` is a Buffer.
+- `auth/insecure-cookie` and `auth/csrf-missing`: a method called `session()` on an API client is no longer read as express-session.
+- `--deps` on Windows: npm, pnpm and yarn are started through a shell so their `.cmd` shims resolve (the arguments are fixed). When the audit cannot run, checklist item 21 is "not run", never "pass".
+- `--compare`: findings suppressed or baselined since the last scan are listed as "suppressed, not fixed" and are no longer counted as fixes. The score line says how many were suppressed.
+- `infra/dockerfile-root` points at the final `FROM` line and names its image, and explains that a `USER` in an earlier stage does not carry over. Unprivileged images (`*-unprivileged`, rootless) are recognised.
+
 ## 1.1.0 (2026-12-08)
 
 The 27-point pre-launch checklist.

@@ -97,7 +97,14 @@ export function buildChecklist(ctx, findings, options = {}, comparison = null) {
   const facts = projectFacts(ctx);
   const byItem = new Map(CHECKLIST.map((it) => [it.n, []]));
   for (const f of findings) for (const n of itemsForRule(f.ruleId)) byItem.get(n).push(f);
-  const ran = { deps: !!(options.deps || options.fortKnox), verifyDeps: !!(options.verifyDeps || options.fortKnox), history: !!(options.history || options.fortKnox) };
+  const audit = ctx?._audit;
+  const ran = {
+    deps: !!(options.deps || options.fortKnox) && !!audit && audit.ran > 0 && !audit.failed,
+    depsTried: !!(options.deps || options.fortKnox),
+    verifyDeps: !!(options.verifyDeps || options.fortKnox),
+    history: !!(options.history || options.fortKnox) && ctx?._historyRan !== false,
+  };
+  const inHistory = findings.filter((f) => f.inHistory);
   const fixedBy = new Map();
   if (comparison) for (const f of comparison.fixed) for (const n of itemsForRule(f.ruleId)) fixedBy.set(n, (fixedBy.get(n) || 0) + 1);
 
@@ -120,7 +127,7 @@ export function buildChecklist(ctx, findings, options = {}, comparison = null) {
       if (comparison) {
         const openSerious = findings.filter((f) => SEVERITY_RANK[f.severity] >= 2).length;
         status = comparison.new.length || openSerious ? 'fail' : 'pass';
-        note = `Re-scan: ${comparison.fixed.length} fixed, ${comparison.open.length} still open, ${comparison.new.length} new.`;
+        note = `Re-scan: ${comparison.fixed.length} fixed, ${comparison.suppressed.length} suppressed (not fixed), ${comparison.open.length} still open, ${comparison.new.length} new.`;
       } else {
         status = 'manual';
         note = 'After fixing, re-scan with --compare <previous.json>, run the project tests, and test each fix by hand (see references/verify-playbook.md).';
@@ -140,9 +147,19 @@ export function buildChecklist(ctx, findings, options = {}, comparison = null) {
       status = 'pass';
       note = facts.evidence?.[it.n] || 'No findings.';
     }
-    if (it.needs === 'deps' && !ran.deps && status === 'pass') {
-      status = 'partial';
-      note = 'Offline checks passed. Run with --deps (live npm/pnpm/yarn audit) and --verify-deps to finish this item.';
+    if (it.needs === 'deps' && !ran.deps && (status === 'pass' || status === 'warn')) {
+      if (ran.depsTried) {
+        // Asked for, but the audit did not run (no lockfile, tool missing, network): never call that a pass.
+        status = 'not-run';
+        note = audit && audit.failed ? `The dependency audit could not run (${audit.failed} lockfile(s) failed; see the notes). Run your package manager's audit by hand.` : 'No lockfile, so no dependency audit could run. Commit a lockfile and re-run with --deps.';
+      } else {
+        status = 'partial';
+        note = 'Offline checks passed. Run with --deps (live npm/pnpm/yarn audit) and --verify-deps to finish this item.';
+      }
+    }
+    if (it.n === 24 && inHistory.length && status !== 'fail') {
+      status = 'fail';
+      note = `${inHistory.length} secret(s) still in the code are also in git history (reported once, under item 2). Rotate them.`;
     }
     if (it.n === 22 && !ran.verifyDeps && status === 'pass' && facts.packages) note = 'No unused packages found. --verify-deps also checks every package exists and is not brand new.';
     return { n: it.n, title: it.title, goal: it.goal, status, worst: hits.length ? worst : null, count: hits.length, rules, fixed: fixedBy.get(it.n) || 0, note };
@@ -177,18 +194,25 @@ export function loadPrevious(path) {
 }
 
 /** Diff two scans: a finding is fixed when neither its fingerprint nor its rule+file is still reported. */
-export function compare(previous, current) {
+export function compare(previous, current, suppressedNow = []) {
   const curFp = new Set(current.map((f) => f.fingerprint));
   const curLoose = new Set(current.map((f) => `${f.ruleId}\0${f.file}`));
   const prevFp = new Set(previous.findings.map((f) => f.fingerprint));
   const prevLoose = new Set(previous.findings.map((f) => `${f.ruleId}\0${f.file}`));
-  const fixed = previous.findings.filter((f) => !curFp.has(f.fingerprint) && !curLoose.has(`${f.ruleId}\0${f.file}`));
+  const supFp = new Set(suppressedNow.map((f) => f.fingerprint));
+  const supLoose = new Set(suppressedNow.map((f) => `${f.ruleId}\0${f.file}`));
+  const gone = previous.findings.filter((f) => !curFp.has(f.fingerprint) && !curLoose.has(`${f.ruleId}\0${f.file}`));
+  // Gone because it was suppressed or baselined is not the same as fixed: the code did not change.
+  const isSuppressed = (f) => supFp.has(f.fingerprint) || supLoose.has(`${f.ruleId}\0${f.file}`);
+  const fixed = gone.filter((f) => !isSuppressed(f));
+  const suppressed = gone.filter(isSuppressed);
   const open = current.filter((f) => prevFp.has(f.fingerprint) || prevLoose.has(`${f.ruleId}\0${f.file}`));
   const added = current.filter((f) => !prevFp.has(f.fingerprint) && !prevLoose.has(`${f.ruleId}\0${f.file}`));
   return {
     previousScore: previous.score?.value ?? null,
     previousScannedAt: previous.scannedAt || null,
     fixed: fixed.map((f) => ({ ruleId: f.ruleId, title: f.title || RULES.get(f.ruleId)?.title || f.ruleId, severity: f.severity, file: f.file, line: f.line })),
+    suppressed: suppressed.map((f) => ({ ruleId: f.ruleId, title: f.title || RULES.get(f.ruleId)?.title || f.ruleId, severity: f.severity, file: f.file, line: f.line })),
     open,
     new: added,
   };

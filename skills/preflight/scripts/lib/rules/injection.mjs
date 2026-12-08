@@ -93,14 +93,15 @@ export function checkInjection(ctx) {
           out.push(finding('injection/ssrf', { file: f, index: m.index }));
         }
         // Path traversal
-        for (const m of matches(code, /\b(?:readFile|readFileSync|createReadStream|createWriteStream|writeFile|writeFileSync|appendFile|appendFileSync|unlink|unlinkSync|readdir|readdirSync|rm|rmSync|stat|statSync|sendFile|download|copyFile|rename)\s*\(([^\n]*)/g)) {
+        // File APIs (fs.readFile, readFileSync, ...) and the framework's res.sendFile / res.download, never a declaration.
+        for (const m of matches(code, /(?<!function\s{1,8})(?<![\w$])(?:(?:[\w$]+\.)?(?:readFile|readFileSync|createReadStream|createWriteStream|writeFile|writeFileSync|appendFile|appendFileSync|unlink|unlinkSync|readdir|readdirSync|rm|rmSync|stat|statSync|copyFile|rename)|(?:res|reply|response|ctx|c)\.(?:sendFile|download))\s*\(([^\n]*)/g)) {
           if (!tainted(m[1])) continue;
           const guarded = /path\.basename\(|\.startsWith\(\s*(?:base|root|allowed|dir|uploadDir|publicDir|safe)/i.test(code);
           out.push(finding('injection/path-traversal', { file: f, index: m.index, severity: guarded ? 'medium' : 'high', confidence: guarded ? 'low' : 'high' }));
         }
         for (const m of matches(code, /path\.(?:join|resolve)\s*\(([^\n]*)/g)) {
           if (!tainted(m[1])) continue;
-          if (/\b(?:readFile|readFileSync|createReadStream|createWriteStream|writeFile|writeFileSync|unlink|unlinkSync|readdir|readdirSync|sendFile|download)\s*\(/.test(lineAt(m.index))) continue; // reported above
+          if (/\b(?:readFile|readFileSync|createReadStream|createWriteStream|writeFile|writeFileSync|unlink|unlinkSync|readdir|readdirSync)\s*\(|\b(?:res|reply|response|ctx|c)\.(?:sendFile|download)\s*\(/.test(lineAt(m.index))) continue; // reported above
           if (/path\.basename\(|\.startsWith\(/.test(code)) continue;
           if (!/readFile|createReadStream|sendFile|writeFile|unlink|readdir|import\(|require\(/.test(code)) continue;
           out.push(finding('injection/path-traversal', { file: f, index: m.index, confidence: 'medium' }));

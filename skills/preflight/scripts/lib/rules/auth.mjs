@@ -333,7 +333,11 @@ function jsRouteChecks(ctx, f, v, code, out, mountedAuth) {
   if (!validatedBody) {
     // `data: body` (Prisma) or a DB client / model receiver: prisma.x.update(body), User.create(req.body), supabase.from('t').insert(body)
     const rx = /(?:\bdata\s*:\s*|(?:\b(?:prisma|db|tx|knex|collection|[A-Z]\w*|\w*Model|\w*Repo(?:sitory)?)(?:\.\w+)?|\.from\([^)]{0,800}\))\.(?:create|insert|update|upsert|insertOne|updateOne|replaceOne|findByIdAndUpdate|findOneAndUpdate|set)\(\s*(?:[^,()\n]{1,800},\s*)?)(?:\{\s*\.\.\.\s*)?(?:await\s+)?(?:req\.body|request\.body|body|input|payload|await\s+req\.json\(\)|await\s+request\.json\(\)|req\.json\(\))\s*[,})]/g;
+    const rawBody = /Buffer\.isBuffer\(\s*req(?:uest)?\.body\s*\)|express\.raw\(|bodyParser\.raw\(|\braw\(\s*\{\s*type|req\.rawBody|request\.arrayBuffer\(\)/.test(code);
     for (const m of matches(code, rx)) {
+      // `data: body` only counts inside an ORM write call (prisma.x.create({ data: ... })).
+      if (/^\s*data\s*:/.test(m[0]) && !/\.(?:create|createMany|update|updateMany|upsert)\s*\(\s*\{[^;]{0,400}$/.test(code.slice(Math.max(0, m.index - 400), m.index))) continue;
+      if (rawBody && /req(?:uest)?\.body/.test(m[0])) continue; // a raw-body route: req.body is a Buffer, not fields
       out.push(finding('auth/mass-assignment', { file: f, index: m.index, confidence: /\bz\.object|yup\.object|v\.object|Joi\.object/.test(code) ? 'low' : 'medium' }));
     }
     for (const m of matches(code, /new\s+[A-Z]\w*\(\s*req\.body\s*\)|Object\.assign\(\s*\w+\s*,\s*req\.body\s*\)/g)) {
@@ -369,7 +373,7 @@ function jsTokenChecks(ctx, f, v, code, out) {
   if (/SignJWT|jwtVerify/.test(code)) {
     for (const m of matches(code, /new\s+TextEncoder\(\)\.encode\(\s*(['"`])[^'"`]{1,}\1\s*\)/g)) out.push(finding('auth/hardcoded-signing-secret', { file: f, index: m.index, snippet: '[jose secret literal]' }));
   }
-  for (const m of matches(code, /\b(?:session|cookieSession|expressSession|ironSession|getIronSession|sealData)\s*\(\s*\{[^}]{0,800}?\b(?:secret|password)\s*:\s*(['"`])[^'"`]{1,}\1/g)) out.push(finding('auth/hardcoded-signing-secret', { file: f, index: m.index, snippet: '[session secret literal]' }));
+  for (const m of matches(code, /(?<![\w$.])(?:session|cookieSession|expressSession|ironSession|getIronSession|sealData)\s*\(\s*\{[^}]{0,800}?\b(?:secret|password)\s*:\s*(['"`])[^'"`]{1,}\1/g)) out.push(finding('auth/hardcoded-signing-secret', { file: f, index: m.index, snippet: '[session secret literal]' }));
   for (const m of matches(code, /cookieParser\(\s*(['"`])[^'"`]{1,800}\1/g)) out.push(finding('auth/hardcoded-signing-secret', { file: f, index: m.index, severity: 'medium', snippet: 'cookieParser("***")' }));
 
   for (const m of matches(code, /httpOnly\s*:\s*false/gi)) {

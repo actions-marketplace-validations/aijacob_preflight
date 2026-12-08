@@ -232,8 +232,16 @@ export function validateSecret(p, m, text) {
     const pass = m[3];
     const host = m[4];
     if (isPlaceholder(pass) || /^\$|^\{|^<|^\*+$|^\[/.test(pass) || /^(user|username)$/i.test(user) && /^(pass|password)$/i.test(pass)) return { ok: false };
+    // A host filled in at runtime (${host}, {host}, %s) is not known to be remote; a throwaway test container is local.
+    const interpolated = /^(?:\$\{|\{|%s|%\(|\$[A-Za-z_]|<)/.test(host);
+    const container = /testcontainers|GenericContainer|PostgreSqlContainer|MySqlContainer|MongoDBContainer|RedisContainer|getMappedPort|\.getHost\(\)/.test(text);
+    const sameAsUser = pass === user;
+    if (interpolated) {
+      const dev = container || sameAsUser || TRIVIAL_PASSWORDS.has(pass.toLowerCase());
+      return { ok: true, secretValue: pass, severity: dev ? 'low' : 'medium', confidence: 'low', message: dev ? `A connection string with a development password is committed; its host is filled in at runtime${container ? ' (a throwaway test container)' : ''}. Harmless only if this password is never used for a real database.` : 'A connection string with a hardcoded password is committed; its host is filled in at runtime, so check whether it can point at a real database. Prefer reading the whole URL from an env var.' };
+    }
     const local = LOCAL_HOSTS.test(host) && !host.includes('.') || /^(localhost|127\.0\.0\.1|0\.0\.0\.0|host\.docker\.internal)$/i.test(host);
-    const trivial = TRIVIAL_PASSWORDS.has(pass.toLowerCase());
+    const trivial = TRIVIAL_PASSWORDS.has(pass.toLowerCase()) || sameAsUser;
     if (local && trivial) return { ok: false };
     if (local) return { ok: true, secretValue: pass, severity: 'low', confidence: 'medium', message: `Local development database credentials for \`${host}\` are committed. Harmless only if this password is never reused anywhere real.` };
     if (trivial) return { ok: true, secretValue: pass, severity: 'high', message: `A connection string for remote host \`${host}\` uses the trivial password "${pass}".` };

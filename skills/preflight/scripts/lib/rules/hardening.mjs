@@ -284,13 +284,13 @@ function csrf(ctx, out, staged) {
   if (staged) return;
 
   // Express / Koa / Fastify with cookie sessions and no CSRF defence.
-  const sessionFile = ctx.files.find((f) => f.lang === 'js' && prodFile(f) && /\b(?:session|cookieSession|expressSession)\s*\(\s*\{|fastify\.register\(\s*(?:require\(['"]@fastify\/(?:secure-)?session['"]\)|fastifySession|fastifySecureSession)|passport\.session\(\)/.test(view(f)?.code || ''));
+  const sessionFile = ctx.files.find((f) => f.lang === 'js' && prodFile(f) && !f.isClient && /express-session|cookie-session|@fastify\/(?:secure-)?session|koa-session|passport/.test(view(f)?.code || '') && /(?<![\w$.])(?:session|cookieSession|expressSession)\s*\(\s*\{|fastify\.register\(\s*(?:require\(['"]@fastify\/(?:secure-)?session['"]\)|fastifySession|fastifySecureSession)|passport\.session\(\)/.test(view(f)?.code || ''));
   if (sessionFile && ctx.files.some((f) => f.isExpressLike && /\.(?:post|put|patch|delete)\(/.test(view(f)?.code || ''))) {
     const all = ctx.files.filter((f) => f.lang === 'js' && prodFile(f)).map((f) => view(f)?.code || '').join('\n');
     const sameSite = /sameSite\s*:\s*['"`]?(?:lax|strict)|sameSite\s*:\s*true/i.test(all);
     if (!CSRF_SIGNAL.test(all) && !sameSite) {
       const code = view(sessionFile).code;
-      const m = code.match(/\b(?:session|cookieSession|expressSession)\s*\(\s*\{|fastify\.register|passport\.session\(\)/);
+      const m = code.match(/(?<![\w$.])(?:session|cookieSession|expressSession)\s*\(\s*\{|fastify\.register|passport\.session\(\)/);
       out.push(finding('auth/csrf-missing', { file: sessionFile, index: m ? m.index : 0, message: 'Cookie-based sessions with POST/PUT/DELETE routes, but no CSRF token middleware and no `sameSite: "lax"` on the session cookie.', matchKey: 'csrf:express' }));
     }
   }
@@ -426,7 +426,9 @@ function cookies(ctx, out) {
         out.push(finding('auth/insecure-cookie', { file: f, index: m.index, severity: 'medium', message: 'An auth cookie uses `sameSite: "none"`, so it is sent on requests from any other website. Use "lax" unless you truly need cross-site cookies (and then add CSRF tokens).' }));
       }
       // express-session / cookie-session without cookie.secure.
-      for (const m of matches(code, /\b(?:session|expressSession|cookieSession)\(\s*\{([\s\S]{0,1200}?)\}\s*\)/g)) {
+      const sessionLib = /express-session|cookie-session|@fastify\/session|@fastify\/secure-session|koa-session/.test(code) || ['express-session', 'cookie-session', 'koa-session'].some((d) => ctx.deps.has(d));
+      for (const m of matches(code, /(?<![\w$.])(?:session|expressSession|cookieSession)\(\s*\{([\s\S]{0,1200}?)\}\s*\)/g)) {
+        if (!sessionLib) break; // a method or helper named session(), not the session middleware
         if (!/\bsecret|\bkeys|\bstore|\bresave|\bsaveUninitialized|\bname\s*:/.test(m[1])) continue;
         if (/\bsecure\s*:/.test(m[1])) continue;
         out.push(finding('auth/insecure-cookie', { file: f, index: m.index, severity: 'medium', confidence: 'medium', message: 'The session cookie is not marked Secure (express-session and cookie-session default to `secure: false`). Add `cookie: { secure: true, httpOnly: true, sameSite: "lax" }` behind `app.set("trust proxy", 1)`.' }));

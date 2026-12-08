@@ -187,7 +187,8 @@ function makeFile(path, abs, size, status) {
     isBuilt: BUILT_DIR_RE.test(path) || /\.min\.(js|css)$/.test(base) || /\.(chunk|bundle)\.js$/.test(base),
     isTest: /(^|\/)(__tests__|__mocks__|tests?|testing|spec|specs|e2e|cypress|playwright|fixtures?|__fixtures__|testdata|test-data|test-utils|mocks?|stories|app-tests)\//i.test(path)
       || /\.(test|spec|stories|story|e2e|cy)\.[a-z]+$/i.test(base)
-      || /^(playwright|vitest|jest|cypress|karma|vite\.test)\.config\./.test(base),
+      || /^(playwright|vitest|jest|cypress|karma|vite\.test)\.config\./.test(base)
+      || /^(testing|test-?utils?|test-?helpers?|test-?setup|setup-?tests?|global-?(?:setup|teardown)|testcontainers?|conftest)\.[a-z]+$/i.test(base),
     isDoc: ['.md', '.mdx', '.txt', '.rst', '.adoc'].includes(ext),
     _content: undefined,
     _binary: undefined,

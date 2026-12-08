@@ -5,7 +5,7 @@ import { view } from '../context.mjs';
 defineRules([
   { id: 'web/cors-credentials-any-origin', category: 'web', severity: 'high', title: 'CORS allows any origin with credentials', why: 'Any website can make authenticated requests to your API with your users\' cookies and read the responses.', fix: 'Set an explicit allowlist of origins (`origin: ["https://yourapp.com"]`) when `credentials: true`. Never reflect the request Origin blindly.', cwe: 'CWE-942' },
   { id: 'web/cors-any-origin', category: 'web', severity: 'low', confidence: 'medium', title: 'CORS open to every origin', why: 'Every website can call this API from a visitor\'s browser. Fine for truly public, read-only data; risky for anything else.', fix: 'Restrict `origin` to your own domains unless the API is meant to be public.', cwe: 'CWE-942' },
-  { id: 'web/missing-security-headers', category: 'web', severity: 'low', confidence: 'medium', title: 'No Content-Security-Policy or clickjacking protection', why: 'Without a CSP, any XSS bug can load and run arbitrary scripts. Without X-Frame-Options / frame-ancestors, your pages can be framed for clickjacking.', fix: 'Add headers in next.config `headers()`, middleware, vercel.json / netlify.toml, or helmet(): at least `Content-Security-Policy` (with `frame-ancestors \'self\'`), `X-Content-Type-Options: nosniff` and `Referrer-Policy: strict-origin-when-cross-origin`.', cwe: 'CWE-1021' },
+  { id: 'web/missing-security-headers', category: 'web', severity: 'low', confidence: 'medium', title: 'Security headers missing', why: 'Without a CSP, any XSS bug can load and run arbitrary scripts. Without X-Frame-Options / frame-ancestors, your pages can be framed for clickjacking. Without Strict-Transport-Security, browsers will still try plain HTTP first.', fix: 'Add headers in next.config `headers()`, middleware, vercel.json / netlify.toml, or helmet(): `Content-Security-Policy` (with `frame-ancestors \'self\'`), `Strict-Transport-Security: max-age=63072000; includeSubDomains`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: strict-origin-when-cross-origin`.', cwe: 'CWE-1021' },
   { id: 'web/public-source-maps', category: 'web', severity: 'medium', title: 'Source maps published in production', why: 'Production source maps let anyone download your original source code, including comments, internal endpoints and logic you assumed was private.', fix: 'Turn them off (`productionBrowserSourceMaps: false`, `build.sourcemap: false` or `"hidden"`), or upload them privately to your error tracker instead of serving them.', cwe: 'CWE-540' },
   { id: 'web/debug-mode', category: 'web', severity: 'high', title: 'Debug mode enabled', why: 'Debug mode shows stack traces, settings and sometimes an interactive console (the Werkzeug debugger is remote code execution) to anyone who triggers an error.', fix: 'Drive it from the environment (`DEBUG = os.environ.get("DEBUG") == "1"`) and keep it off in production.', cwe: 'CWE-489' },
   { id: 'web/tls-verification-disabled', category: 'web', severity: 'high', title: 'TLS certificate verification disabled', why: 'Turning off certificate checks lets anyone on the network path impersonate the server you are talking to and read or modify the traffic, including credentials.', fix: 'Remove it. For managed Postgres, pass the provider CA certificate (`ssl: { ca: fs.readFileSync("ca.pem") }`) instead of `rejectUnauthorized: false`.', cwe: 'CWE-295' },
@@ -16,20 +16,22 @@ defineRules([
   { id: 'web/server-actions-any-origin', category: 'web', severity: 'high', title: 'Server Actions accept requests from any origin', why: 'Allowing `*` disables the Origin check that protects Server Actions from cross-site request forgery.', fix: 'List only your own domains in `experimental.serverActions.allowedOrigins`.', cwe: 'CWE-352' },
   { id: 'web/graphql-introspection', category: 'web', severity: 'low', title: 'GraphQL introspection forced on', why: 'Introspection hands anyone a full map of your API, including fields you did not mean to expose.', fix: 'Disable it in production: `introspection: process.env.NODE_ENV !== "production"`.', cwe: 'CWE-200' },
   { id: 'web/insecure-http', category: 'web', severity: 'low', title: 'Request over plain HTTP', why: 'Calls to http:// URLs travel unencrypted and can be read or modified in transit.', fix: 'Use https:// for every non-local endpoint.', cwe: 'CWE-319' },
-  { id: 'web/upload-without-limits', category: 'web', severity: 'medium', title: 'File upload without size limits', why: 'Uploads with no size or type limits let anyone fill your disk or storage bill, or upload HTML/SVG that runs scripts on your domain.', fix: 'Set `limits: { fileSize: 5 * 1024 * 1024 }` and a `fileFilter` allowlist of MIME types (multer), or the equivalent in your upload library.', cwe: 'CWE-400' },
+  { id: 'web/upload-without-limits', category: 'web', severity: 'medium', title: 'File upload without size limits', why: 'Uploads with no size or type limits let anyone fill your disk or storage bill, or upload HTML/SVG that runs scripts on your domain.', fix: 'Cap the size (e.g. `limits: { fileSize: 5 * 1024 * 1024 }` for 5 MB) and allow only the types you need with a `fileFilter` (e.g. image/jpeg and image/png), or the equivalent in your upload library.', cwe: 'CWE-400' },
 ]);
 
 export function checkWeb(ctx) {
   const out = [];
   let csp = false;
   let frame = false;
+  let hsts = false;
   for (const f of ctx.files) {
     if (f.isBuilt || f.isNonProd || f.isLockfile) continue;
     const v = view(f);
     if (!v) continue;
     const code = v.code;
-    if (/Content-Security-Policy|contentSecurityPolicy|helmet\s*\(|\bcsp\b/i.test(code)) csp = true;
-    if (/X-Frame-Options|frame-ancestors|frameguard|helmet\s*\(/i.test(code)) frame = true;
+    if (/Content-Security-Policy|contentSecurityPolicy|helmet['"]?\s*\)?\s*\(|\bcsp\b/i.test(code)) csp = true;
+    if (/X-Frame-Options|frame-ancestors|frameguard|helmet['"]?\s*\)?\s*\(/i.test(code)) frame = true;
+    if (/Strict-Transport-Security|\bhsts\b|SECURE_HSTS_SECONDS|helmet['"]?\s*\)?\s*\(|Talisman\(|force_ssl/i.test(code)) hsts = true;
 
     if (['js', 'py', 'json', 'yaml', 'toml', 'php'].includes(f.lang) || f.base === '_headers') {
       // CORS
@@ -94,9 +96,12 @@ export function checkWeb(ctx) {
   }
 
   const webApp = ctx.has.next || ctx.has.spa || ctx.has.express || ['nuxt', '@sveltejs/kit', 'astro', '@remix-run/node', 'fastify', 'hono', 'koa'].some((d) => ctx.deps.has(d)) || ['django', 'flask', 'fastapi'].some((p) => ctx.python.has(p));
-  if (webApp && !ctx.options.staged && !ctx.options.diff && (!csp || !frame)) {
-    const missing = [!csp && 'Content-Security-Policy', !frame && 'X-Frame-Options / frame-ancestors'].filter(Boolean);
-    out.push(finding('web/missing-security-headers', { path: '(project)', message: `No ${missing.join(' or ')} found anywhere in the project.`, matchKey: missing.join(',') }));
+  // Vercel, Netlify and similar hosts add HSTS themselves; self-hosted servers do not.
+  const selfHosted = ctx.has.express || ['fastify', 'hono', 'koa', '@nestjs/core'].some((d) => ctx.deps.has(d)) || ['django', 'flask', 'fastapi'].some((p) => ctx.python.has(p)) || ctx.files.some((f) => f.lang === 'php' && !f.isNonProd);
+  const needHsts = !hsts && selfHosted;
+  if (webApp && !ctx.options.staged && !ctx.options.diff && (!csp || !frame || needHsts)) {
+    const missing = [!csp && 'Content-Security-Policy', !frame && 'X-Frame-Options / frame-ancestors', needHsts && 'Strict-Transport-Security'].filter(Boolean);
+    out.push(finding('web/missing-security-headers', { path: '(project)', message: `No ${missing.join(', ').replace(/, ([^,]*)$/, ' or $1')} found anywhere in the project.`, matchKey: missing.filter((m) => m !== 'Strict-Transport-Security').join(',') || 'hsts' }));
   }
   return out;
 }

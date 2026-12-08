@@ -24,6 +24,8 @@ defineRules([
   { id: 'deps/very-new-package', category: 'deps', severity: 'medium', confidence: 'medium', title: 'Dependency published very recently', why: 'Brand-new packages have no track record. Most malicious packages are caught within days of publishing.', fix: 'Check the author, repository and source before trusting it, or wait for it to mature.', cwe: 'CWE-1357' },
   { id: 'deps/unpinned-version', category: 'deps', severity: 'medium', title: 'Dependency allows any version', why: '`*`, `latest` or an empty range installs whatever is published next, including a compromised release.', fix: 'Pin a caret range (`^1.2.3`) and commit your lockfile.', cwe: 'CWE-1357' },
   { id: 'deps/git-dependency', category: 'deps', severity: 'low', title: 'Dependency installed from a git URL', why: 'Git dependencies bypass registry security checks and can change under you if not pinned to a commit.', fix: 'Use a published version, or pin the git dependency to a full commit SHA.', cwe: 'CWE-1357' },
+  { id: 'deps/deprecated-package', category: 'deps', severity: 'medium', title: 'Deprecated dependency', why: 'The installed version is marked deprecated by its maintainers, usually because it is unmaintained, insecure or replaced. It will not get security fixes.', fix: 'Upgrade to a supported version or switch to the replacement the deprecation notice names, then run your tests.', cwe: 'CWE-1104' },
+  { id: 'deps/outdated-major', category: 'deps', severity: 'low', confidence: 'medium', title: 'Dependency several major versions behind', why: 'Old major versions stop receiving security patches. The further behind you are, the harder the emergency upgrade when an advisory lands.', fix: 'Plan the upgrade now: read the changelog for each major version, upgrade one major at a time, and run your tests. `npm outdated` lists every package.', cwe: 'CWE-1104' },
   { id: 'deps/no-lockfile', category: 'deps', severity: 'medium', title: 'No lockfile committed', why: 'Without a lockfile every install can resolve different (possibly compromised) versions, and audits cannot see what you actually run.', fix: 'Commit package-lock.json / pnpm-lock.yaml / yarn.lock / bun.lock and use `npm ci` in CI.', cwe: 'CWE-1357' },
 ]);
 
@@ -291,6 +293,22 @@ export async function verifyRegistry(ctx) {
       const squat = typosquatOf(name);
       if (r.status === 404) {
         out.push(finding('deps/nonexistent-package', { file: f, line: lineOfDep(f, name), message: `\`${name}\` is not published on the npm registry.${squat ? ` It looks like a typo of \`${squat}\`.` : ''}`, matchKey: name }));
+      }
+      if (r.status === 200 && r.json?.versions) {
+        const installed = lockedVersions(ctx, name)[0] || rangeFloor(ctx.deps.get(name).range);
+        const meta = installed ? r.json.versions[installed] : null;
+        if (meta?.deprecated && typeof meta.deprecated === 'string') {
+          out.push(finding('deps/deprecated-package', { file: f, line: lineOfDep(f, name), message: `\`${name}@${installed}\` is deprecated: "${meta.deprecated.replace(/\s+/g, ' ').slice(0, 160)}"`, matchKey: `deprecated:${name}` }));
+        }
+        const latest = r.json['dist-tags']?.latest;
+        const a = parseVersion(installed || '');
+        const b = parseVersion(latest || '');
+        if (a && b && !/-/.test(latest) && b.major - a.major >= 2 && !ctx.deps.get(name).dev) {
+          out.push(finding('deps/outdated-major', { file: f, line: lineOfDep(f, name), message: `\`${name}\` is on ${installed}; the latest release is ${latest} (${b.major - a.major} major versions ahead).`, matchKey: `outdated:${name}` }));
+        }
+      }
+      if (r.status === 404) {
+        // reported above
       } else if (r.status === 200 && r.json?.time?.created) {
         const ageDays = (Date.now() - Date.parse(r.json.time.created)) / 86400000;
         const noRepo = !r.json.repository;

@@ -1,6 +1,6 @@
 # preflight rules
 
-189 rules across 14 areas. Generated from the rule registry; do not edit by hand.
+205 rules across 14 areas. Generated from the rule registry; do not edit by hand.
 
 ## Secrets
 
@@ -570,6 +570,14 @@ Variables with a public prefix (NEXT_PUBLIC_, VITE_, REACT_APP_, EXPO_PUBLIC_, P
 
 **Fix:** Rename the variable without the public prefix, use it only in server code (API route, server action, edge function), and call that from the client. Then rotate the key: it has already shipped in every build.
 
+### exposure/public-sensitive-file
+
+**Sensitive file inside a publicly served folder** · default severity: critical · confidence: high · CWE-538
+
+Everything in public/, static/ and similar folders is downloadable by anyone at your domain. Env files, database dumps, backups and keys there are public the moment you deploy.
+
+**Fix:** Delete it from the served folder (keep secrets and backups outside the repo entirely), rotate anything it contained, and redeploy.
+
 ## Database access
 
 ### database/definer-rpc-writes
@@ -710,6 +718,14 @@ The handler trusts a user id, owner id or role that the client sends. Anyone can
 
 **Fix:** Remove it, or authenticate the endpoint with a token header instead of cookies.
 
+### auth/csrf-missing
+
+**Cookie sessions without CSRF protection** · default severity: medium · confidence: low · CWE-352
+
+The app authenticates with session cookies and accepts state-changing requests, but has no CSRF token check and no SameSite=Lax/Strict session cookie. Another website can submit forms as your logged-in users.
+
+**Fix:** Add CSRF tokens to every state-changing form and reject requests without a valid one with 403 (csrf-csrf / csrf-sync for Express, Flask-WTF `CSRFProtect`, Django `CsrfViewMiddleware`), and set the session cookie to `sameSite: "lax"`.
+
 ### auth/dangerous-account-linking
 
 **Dangerous email account linking enabled** · default severity: medium · confidence: high · CWE-287
@@ -774,13 +790,21 @@ Passing the whole request body to create/update lets a caller set fields you nev
 
 **Fix:** Validate with a schema that whitelists fields (zod `z.object({...})` strips unknown keys) and build the data object explicitly.
 
+### auth/no-login-lockout
+
+**Login without lockout or throttling** · default severity: medium · confidence: medium · CWE-307
+
+Passwords are checked here, but nothing counts failed attempts. Attackers can try thousands of passwords per account.
+
+**Fix:** Count failed logins per account and per IP. After 5 failures, lock the account for 15 minutes (or add an increasing delay / CAPTCHA) and return HTTP 429. Libraries: @upstash/ratelimit, rate-limiter-flexible, express-rate-limit, django-axes, Flask-Limiter.
+
 ### auth/no-rate-limit-auth
 
 **Login/signup/reset endpoint without rate limiting** · default severity: medium · confidence: medium · CWE-307
 
-Without rate limiting, attackers can brute-force passwords, enumerate users or spam reset emails.
+Without rate limiting or lockout, attackers can brute-force passwords, enumerate users or spam reset emails.
 
-**Fix:** Rate limit by IP and by account (e.g. @upstash/ratelimit) and add a bot check on signup.
+**Fix:** Rate limit by IP and by account (e.g. @upstash/ratelimit) and return HTTP 429 when exceeded. Lock the account for 15 minutes after 5 failed logins, and add a bot check on signup.
 
 ### auth/plaintext-password
 
@@ -805,6 +829,30 @@ This POST/PUT/PATCH/DELETE handler is reachable by anyone and has neither an aut
 This FastAPI/Flask/Django view handles a write but no auth dependency or decorator is visible.
 
 **Fix:** Add `Depends(get_current_user)` / `@login_required` / `permission_classes = [IsAuthenticated]` and scope writes to the user.
+
+### auth/reset-token-long-lived
+
+**Password reset link valid for a long time** · default severity: low · confidence: medium · CWE-640
+
+Reset links that stay valid for hours or days widen the window for anyone who gets hold of the email.
+
+**Fix:** Expire reset links after 15 to 60 minutes.
+
+### auth/reset-token-no-expiry
+
+**Password reset link never expires** · default severity: high · confidence: medium · CWE-640
+
+Reset tokens are created or accepted without an expiry. A link found in an old email, a log or a browser history resets the password weeks later.
+
+**Fix:** Store an expiry with the token (15 minutes is a good default) and reject the token when `expiresAt < now`. Store a hash of the token, not the token itself.
+
+### auth/reset-token-reusable
+
+**Password reset token can be used again** · default severity: medium · confidence: low · CWE-640
+
+The password is changed but the reset token is not cleared, so the same link works again until it expires.
+
+**Fix:** Delete the token (or set `usedAt`) in the same update that changes the password, and reject tokens that were already used.
 
 ### auth/server-action-unprotected
 
@@ -844,7 +892,15 @@ This handler writes to the database but has no authentication check, and no midd
 
 MD5/SHA-1/SHA-256 are designed to be fast, so leaked hashes are cracked in minutes on a GPU.
 
-**Fix:** Use bcrypt, scrypt or argon2id with a per-user salt.
+**Fix:** Use argon2id (the current OWASP recommendation), or bcrypt with cost 12+ / scrypt. These are one-way, salted and slow on purpose. Re-hash on next login to migrate existing users.
+
+### auth/weak-password-policy
+
+**Sign-up accepts weak passwords** · default severity: medium · confidence: medium · CWE-521
+
+Accounts are created without a minimum password length, so users can sign up with "123" and attackers can guess them in seconds.
+
+**Fix:** Require at least 8 characters (12+ is better) on the server, e.g. `z.string().min(12).max(128)`, and reject the most common passwords (zxcvbn or a breached-password check). Django: keep `AUTH_PASSWORD_VALIDATORS`; Supabase: raise `minimum_password_length`.
 
 ### auth/weak-secret-env
 
@@ -1070,6 +1126,14 @@ Any website can make authenticated requests to your API with your users' cookies
 
 **Fix:** Set an explicit allowlist of origins (`origin: ["https://yourapp.com"]`) when `credentials: true`. Never reflect the request Origin blindly.
 
+### web/debug-error-handler
+
+**Development error handler in production code** · default severity: medium · confidence: high · CWE-209
+
+The `errorhandler` middleware (and similar dev error pages) send full stack traces and source snippets to whoever triggers an error.
+
+**Fix:** Only mount it in development: `if (process.env.NODE_ENV === "development") app.use(errorhandler())`. In production return a generic message and log the details server-side.
+
 ### web/debug-mode
 
 **Debug mode enabled** · default severity: high · confidence: high · CWE-489
@@ -1085,6 +1149,14 @@ Debug mode shows stack traces, settings and sometimes an interactive console (th
 Introspection hands anyone a full map of your API, including fields you did not mean to expose.
 
 **Fix:** Disable it in production: `introspection: process.env.NODE_ENV !== "production"`.
+
+### web/https-not-enforced
+
+**HTTPS not enforced** · default severity: medium · confidence: high · CWE-319
+
+The app is configured to accept plain HTTP or to tell browsers not to insist on HTTPS. Logins, cookies and API keys can then travel unencrypted and be read or changed on public Wi-Fi.
+
+**Fix:** Redirect every HTTP request to HTTPS and send `Strict-Transport-Security: max-age=63072000; includeSubDomains` (Django: `SECURE_SSL_REDIRECT = True`, `SECURE_HSTS_SECONDS = 63072000`; Rails: `config.force_ssl = true`; helmet: keep `hsts` on).
 
 ### web/image-proxy-wildcard
 
@@ -1104,11 +1176,19 @@ Calls to http:// URLs travel unencrypted and can be read or modified in transit.
 
 ### web/missing-security-headers
 
-**No Content-Security-Policy or clickjacking protection** · default severity: low · confidence: medium · CWE-1021
+**Security headers missing** · default severity: low · confidence: medium · CWE-1021
 
-Without a CSP, any XSS bug can load and run arbitrary scripts. Without X-Frame-Options / frame-ancestors, your pages can be framed for clickjacking.
+Without a CSP, any XSS bug can load and run arbitrary scripts. Without X-Frame-Options / frame-ancestors, your pages can be framed for clickjacking. Without Strict-Transport-Security, browsers will still try plain HTTP first.
 
-**Fix:** Add headers in next.config `headers()`, middleware, vercel.json / netlify.toml, or helmet(): at least `Content-Security-Policy` (with `frame-ancestors 'self'`), `X-Content-Type-Options: nosniff` and `Referrer-Policy: strict-origin-when-cross-origin`.
+**Fix:** Add headers in next.config `headers()`, middleware, vercel.json / netlify.toml, or helmet(): `Content-Security-Policy` (with `frame-ancestors 'self'`), `Strict-Transport-Security: max-age=63072000; includeSubDomains`, `X-Content-Type-Options: nosniff` and `Referrer-Policy: strict-origin-when-cross-origin`.
+
+### web/no-input-validation
+
+**Request data saved without server-side validation** · default severity: medium · confidence: low · CWE-20
+
+The handler takes data from the request and writes it to the database without checking types, ranges or lengths on the server. Browser-side checks do not count: anyone can send a quantity of -3, a 10 MB name or an object where a string belongs.
+
+**Fix:** Parse the body with a schema before using it, e.g. zod: `const input = z.object({ quantity: z.number().int().min(1).max(10), name: z.string().trim().min(1).max(100) }).parse(await req.json())`. Reject anything that fails with a 400. Python: pydantic or a Django form/serializer `is_valid()`; PHP: `$request->validate([...])` or `filter_var`.
 
 ### web/public-source-maps
 
@@ -1150,15 +1230,31 @@ Turning off certificate checks lets anyone on the network path impersonate the s
 
 **Fix:** Remove it. For managed Postgres, pass the provider CA certificate (`ssl: { ca: fs.readFileSync("ca.pem") }`) instead of `rejectUnauthorized: false`.
 
+### web/upload-no-type-check
+
+**File upload accepts any file type** · default severity: medium · confidence: medium · CWE-434
+
+Uploads are saved without checking the file type. Attackers upload HTML or SVG that runs scripts on your domain, or, on PHP servers, a file like invoice.php that the server executes.
+
+**Fix:** Allow only the types you need (e.g. image/jpeg and image/png), check the real content (magic bytes, e.g. the `file-type` package), cap the size (5 MB is plenty for images), generate your own file name, and store uploads outside the web root or on object storage.
+
 ### web/upload-without-limits
 
 **File upload without size limits** · default severity: medium · confidence: high · CWE-400
 
 Uploads with no size or type limits let anyone fill your disk or storage bill, or upload HTML/SVG that runs scripts on your domain.
 
-**Fix:** Set `limits: { fileSize: 5 * 1024 * 1024 }` and a `fileFilter` allowlist of MIME types (multer), or the equivalent in your upload library.
+**Fix:** Cap the size (e.g. `limits: { fileSize: 5 * 1024 * 1024 }` for 5 MB) and allow only the types you need with a `fileFilter` (e.g. image/jpeg and image/png), or the equivalent in your upload library.
 
 ## Supply chain
+
+### deps/deprecated-package
+
+**Deprecated dependency** · default severity: medium · confidence: high · CWE-1104
+
+The installed version is marked deprecated by its maintainers, usually because it is unmaintained, insecure or replaced. It will not get security fixes.
+
+**Fix:** Upgrade to a supported version or switch to the replacement the deprecation notice names, then run your tests.
 
 ### deps/git-dependency
 
@@ -1192,6 +1288,14 @@ This package name is not on the public registry. If it was suggested by an AI, a
 
 **Fix:** Remove it or replace it with the real package. If it is a private package, scope it (`@yourorg/name`) and configure the registry in .npmrc.
 
+### deps/outdated-major
+
+**Dependency several major versions behind** · default severity: low · confidence: medium · CWE-1104
+
+Old major versions stop receiving security patches. The further behind you are, the harder the emergency upgrade when an advisory lands.
+
+**Fix:** Plan the upgrade now: read the changelog for each major version, upgrade one major at a time, and run your tests. `npm outdated` lists every package.
+
 ### deps/possible-typosquat
 
 **Dependency name one typo away from a popular package** · default severity: medium · confidence: medium · CWE-1357
@@ -1207,6 +1311,14 @@ Malicious packages are published under near-identical names to popular ones (typ
 `*`, `latest` or an empty range installs whatever is published next, including a compromised release.
 
 **Fix:** Pin a caret range (`^1.2.3`) and commit your lockfile.
+
+### deps/unused-dependency
+
+**Dependency is never used** · default severity: low · confidence: medium · CWE-1104
+
+This package is installed for production but nothing in the code imports it. Every unused package is attack surface (install scripts, future compromised releases) with no benefit.
+
+**Fix:** Remove it: `npm uninstall <name>` (or pnpm/yarn/bun remove). If only a build tool or CLI uses it, move it to devDependencies.
 
 ### deps/very-new-package
 
@@ -1344,6 +1456,14 @@ This kind of file holds credentials, keys or private data and should never be in
 
 ## Ship readiness
 
+### ready/auth-failures-not-logged
+
+**Failed logins are not logged** · default severity: low · confidence: low · CWE-778
+
+Failed sign-ins are rejected silently. Without a log line you cannot see a brute-force attack or credential stuffing while it happens, or investigate it afterwards.
+
+**Fix:** Log every failed login with the account, IP and reason (never the password), and alert on spikes, e.g. more than 5 failures for one account in a minute.
+
 ### ready/build-checks-disabled
 
 **Type/lint errors ignored during build** · default severity: low · confidence: high
@@ -1383,6 +1503,14 @@ A localhost URL in app code breaks in production (or silently calls nothing).
 Without a template, collaborators (and AI assistants) guess variable names and tend to paste real secrets into committed files.
 
 **Fix:** Commit a .env.example with every variable name and empty or dummy values. `preflight --fix` creates one from your .env.
+
+### ready/no-security-logging
+
+**No error monitoring or security logging** · default severity: low · confidence: low · CWE-778
+
+The app has server code and authentication but no error tracking or structured logging. Attacks, failed logins and crashes in production go unnoticed.
+
+**Fix:** Add an error tracker and a logger (Sentry, Axiom, Better Stack, Datadog, pino or winston; Python: sentry-sdk with structlog/logging) and alert on unusual spikes in 401/403/429 responses.
 
 ### ready/secrets-in-logs
 

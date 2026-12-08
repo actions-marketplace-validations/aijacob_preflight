@@ -44,6 +44,8 @@ SCAN OPTIONS
   --config <file>           Config file (default: .preflightrc.json)
   --ignore <glob>           Skip paths (repeatable)
   --fix                     Apply safe fixes: .gitignore env patterns, untrack .env, create .env.example
+  --compare <report.json>   Diff against an earlier --json report: fixed, still open, new
+  --no-checklist            Hide the 27-point checklist in the terminal output
   --all                     Show every location (default: 5 per rule)
   --no-color, --quiet, --version, --help
 
@@ -94,6 +96,8 @@ function parseArgs(argv) {
       case '--config': opts.config = val(); break;
       case '--ignore': opts.ignore.push(val()); break;
       case '--fix': opts.fix = true; break;
+      case '--compare': opts.compare = val(); break;
+      case '--no-checklist': opts.noChecklist = true; break;
       case '--all': opts.all = true; break;
       case '--no-color': opts.noColor = true; break;
       case '-q': case '--quiet': opts.quiet = true; break;
@@ -126,7 +130,7 @@ const RENDER = { pretty: (r, o) => pretty(r, o), json, md: markdown, markdown, s
 function emit(result, opts) {
   const color = !opts.noColor && !process.env.NO_COLOR && process.stdout.isTTY && !opts.output;
   const fmt = opts.format || 'pretty';
-  const text = RENDER[fmt](result, { color, all: opts.all });
+  const text = RENDER[fmt](result, { color, all: opts.all, checklist: !opts.noChecklist });
   if (opts.output) {
     writeFileSync(opts.output, fmt === 'pretty' ? text.replace(/\x1b\[[0-9;]*m/g, '') : text);
     if (!opts.quiet) process.stderr.write(`preflight: wrote ${fmt} report to ${opts.output}\n`);
@@ -144,13 +148,15 @@ function emit(result, opts) {
   }
   if (opts.quiet && fmt === 'pretty' && !opts.output) {
     const s = result.score;
-    process.stdout.write(`preflight: ${s.value}/100 ${s.grade} (${s.counts.critical} critical, ${s.counts.high} high, ${s.counts.medium} medium, ${s.counts.low} low)\n`);
+    const c = result.checklistSummary;
+    process.stdout.write(`preflight: ${s.value}/100 ${s.grade} (${s.counts.critical} critical, ${s.counts.high} high, ${s.counts.medium} medium, ${s.counts.low} low)${c ? ` · checklist ${c.pass}/27 pass, ${c.fail + c.action} to fix` : ''}\n`);
   }
 }
 
 async function cmdScan(opts) {
   const path = opts.positional[0] || '.';
   if (!existsSync(path)) throw usage(`Path not found: ${path}`);
+  if (opts.compare && !existsSync(opts.compare)) throw usage(`--compare file not found: ${opts.compare}`);
   const result = await runScan(path, opts);
   if (opts.fix) {
     const actions = applyFixes(result);

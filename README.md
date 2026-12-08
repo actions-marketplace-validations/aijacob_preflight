@@ -7,7 +7,7 @@
 **Your vibe-coded app is leaking. Find out before launch, not after.**
 
 A security audit for apps built with Claude, Cursor, Lovable, Bolt and friends.
-One command finds the leaked keys, open databases and unprotected endpoints that AI coding tools leave behind, fixes them with you, and gives your app a ship score.
+One command finds the leaked keys, open databases and unprotected endpoints that AI coding tools leave behind, checks your app against a 27-point pre-launch checklist, fixes it with you, tests every fix and gives your app a ship score.
 
 [![MIT license](https://img.shields.io/badge/license-MIT-2ea44f)](LICENSE)
 [![Node 18+](https://img.shields.io/badge/node-%3E%3D18-339933)](package.json)
@@ -20,8 +20,8 @@ One command finds the leaked keys, open databases and unprotected endpoints that
 ```text
 $ npx github:aijacob/preflight
 
- preflight 1.0.1  ·  my-saas
- Next.js 15.1.2 · Supabase · Stripe · OpenAI  ·  27 files  ·  0.1s  ·  189 rules
+ preflight 1.1.0  ·  my-saas
+ Next.js 15.1.2 · Supabase · Stripe · OpenAI  ·  27 files  ·  0.1s  ·  205 rules
 
   CRITICAL   Supabase table without Row Level Security  database/rls-disabled
    supabase/migrations/20250101000000_init.sql:1
@@ -42,8 +42,16 @@ $ npx github:aijacob/preflight
    `/api/chat` calls an AI model with no auth and no rate limit.
    Anyone on the internet can spend your API credits.
  ...
+ 27-point checklist  3 pass · 16 to fix · 3 minor · 2 to check · 3 n/a
+  ✗  1  Authentication            8 findings: auth/public-endpoint, auth/unprotected-mutation, auth/client-supplied-identity +4
+  ✗  2  Hide API keys             12 findings: secrets/stripe-live-secret, secrets/database-url, secrets/openai-key +7
+  ✗  3  Lock the database         6 findings: database/security-definer-function, database/definer-rpc-writes, database/rls-disabled +3
+  ✓  4  Enforce HTTPS             No findings.
+  ...
+  ⚑ 25  Revoke leaked keys        11 leaked secret finding(s): revoke and rotate each key at its provider. Removing it from code is not enough.
+  ...
  ────────────────────────────────────────────────────────────────
- Ship score  0/100  F     17 critical   17 high  16 medium  6 low
+ Ship score  0/100  F     17 critical   17 high  18 medium  9 low
  Do not ship. Fix the critical findings first: they are exploitable today.
 ```
 
@@ -68,7 +76,11 @@ preflight knows that stack. It reads your migrations, your Firebase rules, your 
 /plugin install preflight@preflight
 ```
 
-Then ask Claude: **"run preflight on this app"** or **"do a Fort Knox security audit"**. Claude runs the scanner, verifies each finding in your code, fixes them in order of risk, re-scans, and tells you which keys you need to rotate.
+Then ask Claude: **"run preflight on this app"**, **"do a Fort Knox security audit"**, or simply:
+
+> Claude, I don't want hackers in my app, so do all of this. Go through this checklist one item at a time. Then test every fix, and give me a report of what you fixed, what's still open, and what you verified.
+
+Claude runs the scanner, goes through the 27-point checklist one item at a time, verifies each finding in your code, fixes it, tests the fix (with curl against your local app where it can), re-scans to confirm, and reports what is **fixed**, what is still **open** (like keys only you can revoke) and what was **verified**.
 
 The plugin also installs the **preflight guard**, a hook that stops Claude from:
 
@@ -93,25 +105,77 @@ npx github:aijacob/preflight ./my-app   # scan another folder
 
 Node 18.17+. Zero dependencies. Runs entirely on your machine; it only touches the network when you ask for live checks.
 
+## The 27-point checklist
+
+Every scan grades your app on the checklist below. Each item gets a verdict: pass (with the evidence found, such as the validation or rate-limit library), fix, minor, not applicable, not run, manual check, or act now (leaked keys).
+
+| # | Check | What "done" means |
+|---|---|---|
+| 1 | Authentication | Server-issued sessions, a password policy, lockout after 5 failed tries, an auth check on every endpoint that changes data |
+| 2 | Hide API keys | Keys only on the server, never in browser code, bundles, logs or the repo |
+| 3 | Lock the database | Owner-only rows (RLS / Firebase rules); anyone else gets access denied |
+| 4 | Enforce HTTPS | HTTP redirects to HTTPS, HSTS on, TLS verification never disabled |
+| 5 | Hash passwords | Argon2id (or bcrypt cost 12+), never plain text or a fast hash |
+| 6 | Server-side validation | Every input checked on the server: types, ranges (quantity 1 to 10, reject -3), lengths |
+| 7 | Block XSS | User content escaped so it shows as text and never runs |
+| 8 | Log suspicious activity | Failed logins logged, spikes alert someone |
+| 9 | Lock admin routes | Admin pages and APIs check the role on the server |
+| 10 | Parameterized queries | Input is data, never code: no string-built SQL, shell commands or eval |
+| 11 | Env variables | Secrets in server-side env vars, never `NEXT_PUBLIC_`, committed `.env` files or hardcoded fallbacks |
+| 12 | Rate limiting | Repeated requests capped with HTTP 429: logins, sign-ups, AI calls, forms |
+| 13 | Restrict CORS | Only your own domains |
+| 14 | Security headers | Content-Security-Policy, Strict-Transport-Security, frame protection, nosniff |
+| 15 | Secure cookies | HttpOnly, Secure, SameSite=Lax |
+| 16 | CSRF protection | A token on every state-changing form (no token, 403), or SameSite plus an Origin check |
+| 17 | Expiring reset links | About 15 minutes, single use, then dead |
+| 18 | Upload limits | Only the types you allow (e.g. JPG/PNG, max 5 MB); invoice.php is rejected |
+| 19 | Verify prices | Prices come from your database or the payment provider, never the browser |
+| 20 | Debug mode off | A generic error page in production, no stack traces or source maps |
+| 21 | Update dependencies | No known vulnerabilities (npm audit: 0), nothing deprecated or far behind |
+| 22 | Remove unused packages | Nothing installed that the code never imports |
+| 23 | Exposed files | `/.env`, `/.git/config`, `/backup.sql` and `.map` files never served |
+| 24 | Scan Git history | Every past commit checked for secrets |
+| 25 | Revoke leaked keys | Every leaked key revoked and replaced (deleting it from code does not un-leak it) |
+| 26 | Full security review | The manual review of what static analysis cannot see |
+| 27 | Test + report | Every fix tested and re-scanned, then reported as fixed, open and verified |
+
+Run it again after fixing to see exactly what changed:
+
+```bash
+npx github:aijacob/preflight --json before.json
+# ...fix things...
+npx github:aijacob/preflight --compare before.json
+```
+
+```text
+ Since the last scan (score 0 → 0)  4 fixed · 57 still open · 0 new
+  ✓ Supabase table without Row Level Security  supabase/migrations/20250101000000_init.sql:1
+  ✓ Secret in a browser-exposed env variable  .env.local:3
+  ✓ OpenAI API key in source  .env.local:3
+  ✓ Live Stripe (or Clerk) secret key in source  src/lib/stripe.ts:3
+```
+
+The skill pairs this with a [verify playbook](skills/preflight/references/verify-playbook.md): a concrete test for each item (a curl that must return 401, 429 after 130 requests, 400 for `quantity: -3`, 403 without a CSRF token, a reset link that fails the second time, an `invoice.php` upload that is rejected).
+
 ## What it checks
 
-189 rules across 14 areas, tuned against real open-source apps to keep noise low.
+205 rules across 14 areas, tuned against real open-source apps to keep noise low.
 
 | Area | Examples |
 |---|---|
 | **Secrets** (60 providers) | Stripe, OpenAI, Anthropic, AWS, GitHub, Supabase `service_role` and `sb_secret_`, SendGrid, Slack, Twilio, database URLs with passwords, private keys, hardcoded fallbacks like `process.env.JWT_SECRET \|\| "dev"` |
-| **Client exposure** | Secrets in `NEXT_PUBLIC_` / `VITE_` / `EXPO_PUBLIC_` vars, `process.env` inlined into bundles, admin clients imported by client components, committed or un-ignored `.env` files |
+| **Client exposure** | Secrets in `NEXT_PUBLIC_` / `VITE_` / `EXPO_PUBLIC_` vars, `process.env` inlined into bundles, admin clients imported by client components, committed or un-ignored `.env` files, env files, dumps, backups and keys inside `public/` or `static/` |
 | **Database access** | Supabase tables without RLS, policies that are `true` or never check the user, "any logged-in user" policies, `user_metadata` in policies, SECURITY DEFINER RPCs, views that bypass RLS, public buckets, Firebase test mode and open rules |
-| **Auth & access control** | Mutating routes and Server Actions with no auth, `userId`/`role` taken from the request body, mass assignment, IDOR, unprotected admin areas, `jwt.decode` for auth, `alg: none`, weak/hardcoded signing secrets, plaintext passwords, `Math.random()` tokens, `getSession()` trusted on the server |
+| **Auth & access control** | Mutating routes and Server Actions with no auth, `userId`/`role` taken from the request body, mass assignment, IDOR, unprotected admin areas, `jwt.decode` for auth, `alg: none`, weak/hardcoded signing secrets, plaintext passwords and weak hashes, sign-ups with no password policy, logins with no lockout, reset links that never expire or work twice, cookies without HttpOnly/Secure/SameSite, missing or disabled CSRF protection, `Math.random()` tokens, `getSession()` trusted on the server |
 | **Payments & webhooks** | Stripe webhooks without `constructEvent`, signature checked against re-serialized JSON, unverified Clerk/Svix/GitHub/Shopify webhooks, prices taken from the client, fulfilment on the success page |
 | **AI cost & abuse** | API keys in the browser, AI endpoints with no auth or rate limit (denial of wallet), client-chosen models, user input in system prompts, LLM features with shell access |
 | **Injection** | SQL/NoSQL injection, command injection, SSRF, path traversal, `eval`, XSS (`dangerouslySetInnerHTML`, `v-html`, `innerHTML`), open redirects, unsafe deserialization, prototype pollution. JS/TS, Python and PHP |
-| **Web hardening** | CORS `*` with credentials, missing CSP/clickjacking protection, public source maps, debug mode, disabled TLS verification, open image proxies, Server Actions accepting any origin |
-| **Supply chain** | Vulnerable Next.js versions (including CVE-2025-29927 and React2Shell CVE-2025-55182, through the November 2026 release), vulnerable `react-server-dom-*` and `sharp`, live `npm/pnpm/yarn audit`, packages that do not exist on the registry (AI hallucinations), typosquats, unpinned versions, missing lockfiles |
+| **Web hardening** | HTTPS not enforced, CORS `*` with credentials, missing CSP/HSTS/clickjacking protection, request data saved without server-side validation, uploads with no type or size checks, public source maps, debug mode and dev error pages, disabled TLS verification, open image proxies, Server Actions accepting any origin |
+| **Supply chain** | Vulnerable Next.js versions (including CVE-2025-29927 and React2Shell CVE-2025-55182, through the November 2026 release), vulnerable `react-server-dom-*` and `sharp`, live `npm/pnpm/yarn audit`, packages that do not exist on the registry (AI hallucinations), typosquats, deprecated and far-outdated packages, unused dependencies, unpinned versions, missing lockfiles |
 | **Infrastructure** | Secrets baked into Docker images, `.env` copied into images, root containers, databases published on `0.0.0.0`, default passwords in compose files |
 | **CI/CD** | `pull_request_target` pwn requests, `${{ github.event.* }}` script injection, unpinned third-party actions, `write-all` tokens, secrets echoed to logs |
 | **Repository hygiene** | Committed SSH keys, keystores, Terraform state, `.npmrc` tokens, database dumps, and secrets buried in git history |
-| **Ship readiness** | Debug/seed endpoints, routes that return `process.env`, secrets in logs, hardcoded localhost URLs, ignored build errors, security TODOs |
+| **Ship readiness** | Debug/seed endpoints, routes that return `process.env`, secrets in logs, failed logins that are never logged, no error monitoring, hardcoded localhost URLs, ignored build errors, security TODOs |
 | **Live site** (`probe`) | Missing headers, secrets in production JavaScript, public source maps, exposed `/.env` and `/.git/`, Supabase tables readable with your anon key, world-readable Firebase |
 
 Full catalog: [docs/rules.md](docs/rules.md), or `preflight rules` and `preflight explain <rule-id>`.
@@ -126,7 +190,7 @@ Everything above, plus:
 
 - **Full git history scan.** A key you deleted last month is still in every clone.
 - **Live dependency audit** with your package manager's audit command.
-- **Registry verification**: every dependency must exist on npm/PyPI and not be days old, which catches AI-hallucinated package names before an attacker registers them.
+- **Registry verification**: every dependency must exist on npm/PyPI and not be days old, which catches AI-hallucinated package names before an attacker registers them. It also flags deprecated packages and ones two or more major versions behind.
 - Fails on **medium** and above.
 
 With the Claude skill, Fort Knox also walks through a [manual review checklist](skills/preflight/references/fort-knox-review.md): the authorization matrix for every endpoint, tenant isolation, session settings, abuse limits, secrets inventory, backups and incident response. A project is only certified "Fort Knox" when the scan is clean and every checklist item is verified or explicitly accepted.
@@ -184,7 +248,7 @@ npx github:aijacob/preflight init --hook
 ```yaml
 repos:
   - repo: https://github.com/aijacob/preflight
-    rev: v1.0.1
+    rev: v1.1.0
     hooks:
       - id: preflight
 ```

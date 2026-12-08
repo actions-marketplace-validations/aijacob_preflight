@@ -24,7 +24,7 @@ const TEXT_EXT = new Set([
   '.json5', '.yml', '.yaml', '.toml', '.ini', '.cfg', '.conf', '.config', '.env', '.properties',
   '.xml', '.plist', '.gradle', '.html', '.htm', '.md', '.mdx', '.txt', '.rules', '.sh', '.bash',
   '.zsh', '.ps1', '.tf', '.tfvars', '.hcl', '.tfstate', '.pem', '.key', '.ppk', '.npmrc',
-  '.pypirc', '.netrc', '.htpasswd', '.graphql', '.gql', '.prisma', '.lock', '.log', '.csv',
+  '.pypirc', '.netrc', '.htpasswd', '.graphql', '.gql', '.prisma', '.lock', '.log', '.csv', '.css', '.scss', '.sass', '.less',
   '.bak', '.backup', '.dist', '.example', '.sample', '.template', '.local', '.vars', '.erb',
   '.twig', '.blade', '.liquid', '.ejs', '.hbs', '.pug', '.r', '.scala', '.ex', '.exs', '.lua',
 ]);

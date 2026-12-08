@@ -16,11 +16,13 @@ import { checkDeps, npmAudit, verifyRegistry, ADVISORY_SNAPSHOT } from './rules/
 import { checkInfra } from './rules/infra.mjs';
 import { checkGit, scanHistory } from './rules/git.mjs';
 import { checkReady } from './rules/ready.mjs';
+import { checkHardening } from './rules/hardening.mjs';
 import { loadConfig, applySuppressions, loadBaseline } from './suppress.mjs';
 import { score } from './score.mjs';
+import { buildChecklist, checklistSummary, compare, loadPrevious } from './checklist.mjs';
 import { SEVERITY_RANK, sha } from './util.mjs';
 
-export const VERSION = '1.0.1';
+export const VERSION = '1.1.0';
 
 const CHECKERS = [
   ['secrets', checkSecrets],
@@ -35,6 +37,7 @@ const CHECKERS = [
   ['infra', checkInfra],
   ['git', checkGit],
   ['ready', checkReady],
+  ['hardening', checkHardening],
 ];
 
 export async function runScan(rootArg, options = {}) {
@@ -111,6 +114,10 @@ export async function runScan(rootArg, options = {}) {
     notes.push(...r.notes);
   }
 
+  // A sensitive file in a served folder is reported once, as public, not also as a repository file.
+  const publicPaths = new Set(findings.filter((f) => f.ruleId === 'exposure/public-sensitive-file').map((f) => f.file));
+  if (publicPaths.size) findings = findings.filter((f) => !(f.ruleId === 'git/sensitive-file' && publicPaths.has(f.file)));
+
   // De-duplicate identical findings (same rule + location + fingerprint).
   const seen = new Set();
   findings = findings.filter((f) => {
@@ -133,6 +140,12 @@ export async function runScan(rootArg, options = {}) {
   if (!git.isRepo) notes.push('Not a git repository: commit-related checks (tracked env files, history) were limited.');
 
   const s = score(active, { fortKnox: options.fortKnox });
+  let comparison = null;
+  if (options.compare) {
+    const prev = loadPrevious(resolve(options.compare));
+    comparison = compare(prev, active);
+  }
+  const checklist = buildChecklist(ctx, active, options, comparison);
   return {
     tool: 'preflight',
     version: VERSION,
@@ -146,6 +159,9 @@ export async function runScan(rootArg, options = {}) {
     durationMs: Date.now() - started,
     score: s,
     findings: shown,
+    checklist,
+    checklistSummary: checklistSummary(checklist),
+    compare: comparison,
     hiddenBelowMinSeverity: active.length - shown.length,
     suppressed,
     baselined,

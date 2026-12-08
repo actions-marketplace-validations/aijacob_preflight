@@ -16,6 +16,7 @@ Recipes for every preflight rule family. Adapt names and imports to the project;
 10. Web hardening and headers
 11. Dependencies
 12. Docker, compose and CI
+13. Validation, login hardening, CSRF, reset links, uploads and logging
 
 ---
 
@@ -224,7 +225,7 @@ await db.todo.create({ data: { userId: user.id, title } });
 - JWT: `jwt.verify(token, secret, { algorithms: ['HS256'] })`, never `jwt.decode` for auth, never allow `none`.
 - Secrets for signing: 32+ random bytes (`openssl rand -base64 32`), from env, no fallback.
 - Cookies for auth: `{ httpOnly: true, secure: true, sameSite: 'lax', path: '/' }`. Do not store tokens in `localStorage`.
-- Passwords: `await bcrypt.hash(password, 12)` and `bcrypt.compare`, or argon2id. Better: a managed auth provider.
+- Passwords: argon2id first (`await argon2.hash(password, { type: argon2.argon2id })`, verify with `argon2.verify`), or `bcrypt.hash(password, 12)`. Better: a managed auth provider. See section 13 for the password policy and lockout.
 - Random tokens: `crypto.randomUUID()` or `crypto.randomBytes(32).toString('hex')`.
 - Login, signup, reset and OTP endpoints: rate limit by IP and by account.
 - Auth.js `allowDangerousEmailAccountLinking`: only for providers that verify emails.
@@ -364,3 +365,122 @@ CORS: explicit origins when credentials are involved. TLS: never disable verific
   - Pin third-party actions to a full commit SHA.
   - Never check out PR code in `pull_request_target` workflows.
   - Never echo secrets.
+
+## 13. Validation, login hardening, CSRF, reset links, uploads and logging
+
+### Server-side validation (`web/no-input-validation`)
+
+Validate every request body with a schema before it reaches the database. Reject with 400.
+
+```ts
+import { z } from 'zod';
+
+const AddToCart = z.object({
+  productId: z.string().uuid(),
+  quantity: z.number().int().min(1).max(10), // -3 and 11 are rejected
+  note: z.string().trim().max(200).optional(),
+});
+
+export async function POST(req: Request) {
+  const parsed = AddToCart.safeParse(await req.json());
+  if (!parsed.success) return Response.json({ error: 'Invalid input' }, { status: 400 });
+  // use parsed.data only, never the raw body
+}
+```
+
+Python: a pydantic model (FastAPI does this for typed parameters) or a Django form/serializer with `is_valid()`. Laravel: `$request->validate(['quantity' => 'required|integer|min:1|max:10'])`.
+
+### Password policy and lockout (`auth/weak-password-policy`, `auth/no-login-lockout`)
+
+- Policy on the server: `z.string().min(12).max(128)`, plus a common-password check (zxcvbn or a breached-password API). Supabase: `minimum_password_length = 12` and `password_requirements` in `supabase/config.toml`. Django: keep `AUTH_PASSWORD_VALIDATORS`.
+- Lockout after 5 failed tries, per account and per IP:
+
+```ts
+import { Ratelimit } from '@upstash/ratelimit';
+import { Redis } from '@upstash/redis';
+
+const loginLimit = new Ratelimit({ redis: Redis.fromEnv(), limiter: Ratelimit.fixedWindow(5, '15 m'), prefix: 'login' });
+
+const { success } = await loginLimit.limit(`${email.toLowerCase()}:${ip}`);
+if (!success) return Response.json({ error: 'Too many attempts. Try again in 15 minutes.' }, { status: 429 });
+const ok = user && (await argon2.verify(user.passwordHash, password));
+if (!ok) {
+  logger.warn('login.failed', { email, ip, reason: user ? 'bad_password' : 'no_user' }); // never log the password
+  return Response.json({ error: 'Invalid email or password' }, { status: 401 });
+}
+await loginLimit.resetUsedTokens(`${email.toLowerCase()}:${ip}`);
+```
+
+Express: `express-rate-limit` on the login route; Django: django-axes; Flask: Flask-Limiter; Laravel: the `throttle:5,15` middleware.
+
+### Security logging (`ready/auth-failures-not-logged`, `ready/no-security-logging`)
+
+- Log failed logins, 403s on admin routes, webhook signature failures and rate-limit hits with user id, IP and reason. Never log passwords, tokens or full request bodies.
+- Send logs and errors somewhere people look (Sentry, Axiom, Better Stack, Datadog) and alert on spikes, e.g. more than 5 failed logins for one account in a minute, or a burst of 401/403/429 responses.
+
+### CSRF (`auth/csrf-missing`, `auth/csrf-exempt`)
+
+- Next.js Server Actions already compare the Origin header; keep `serverActions.allowedOrigins` to your own domains. Route handlers that use cookie auth should check `request.headers.get('origin')` against your domain on POST/PUT/PATCH/DELETE.
+- Express with cookie sessions: set the session cookie to `sameSite: 'lax'` and add tokens:
+
+```js
+const { doubleCsrf } = require('csrf-csrf');
+const { doubleCsrfProtection, generateCsrfToken } = doubleCsrf({ getSecret: () => process.env.CSRF_SECRET, cookieName: '__Host-csrf', cookieOptions: { sameSite: 'lax', secure: true } });
+app.use(doubleCsrfProtection); // requests without a valid token get 403
+```
+
+- Django: keep `CsrfViewMiddleware` and remove `@csrf_exempt` from views that use session auth. Flask: `CSRFProtect(app)`. Laravel: never put `*` in the CSRF exception list. Rails: keep `protect_from_forgery`.
+
+### Reset links: 15 minutes, single use (`auth/reset-token-*`)
+
+```ts
+import crypto from 'node:crypto';
+
+// Request: store only a hash of the token, with a 15 minute expiry.
+const token = crypto.randomBytes(32).toString('base64url');
+const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+await db.passwordReset.create({ data: { userId: user.id, tokenHash, expiresAt: new Date(Date.now() + 15 * 60 * 1000) } });
+// email `${APP_URL}/reset?token=${token}` (APP_URL from env, never from the Host header)
+
+// Use: look up by hash, check expiry, change the password and delete the token in one transaction.
+const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+const reset = await db.passwordReset.findUnique({ where: { tokenHash } });
+if (!reset || reset.expiresAt < new Date()) return Response.json({ error: 'Link expired' }, { status: 400 });
+await db.$transaction([
+  db.user.update({ where: { id: reset.userId }, data: { passwordHash: await argon2.hash(newPassword) } }),
+  db.passwordReset.deleteMany({ where: { userId: reset.userId } }), // single use: every outstanding link dies
+]);
+```
+
+Also end the user's other sessions after a reset. Managed providers (Supabase, Clerk, Auth.js email) already do this; keep their link expiry at an hour or less (`otp_expiry` in Supabase, `PASSWORD_RESET_TIMEOUT` in Django, `expire` in Laravel `config/auth.php`).
+
+### Uploads: allowed types and size (`web/upload-*`)
+
+```ts
+const MAX = 5 * 1024 * 1024; // 5 MB
+const TYPES = new Map([['image/png', 'png'], ['image/jpeg', 'jpg']]);
+
+const file = (await req.formData()).get('file');
+if (!(file instanceof File) || file.size > MAX) return Response.json({ error: 'File too large' }, { status: 413 });
+const bytes = new Uint8Array(await file.arrayBuffer());
+const isPng = bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+const isJpg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+if (!TYPES.has(file.type) || !(isPng || isJpg)) return Response.json({ error: 'Only PNG or JPG' }, { status: 415 });
+const name = `${crypto.randomUUID()}.${TYPES.get(file.type)}`; // never reuse the uploaded file name
+// store on object storage (or outside the web root), served with Content-Disposition: attachment for anything not an image
+```
+
+multer: `multer({ limits: { fileSize: MAX }, fileFilter: (req, f, cb) => cb(null, TYPES.has(f.mimetype)) })`. PHP: check `pathinfo($name, PATHINFO_EXTENSION)` against an allowlist and `finfo_file()`, rename the file, and store it outside the document root so a file like invoice.php can never execute. Supabase Storage: set `allowed_mime_types` and `file_size_limit` on the bucket.
+
+### HTTPS (`web/https-not-enforced`)
+
+- Managed hosts (Vercel, Netlify, Cloudflare) redirect to HTTPS and send HSTS for you: keep it on.
+- Self-hosted: redirect HTTP to HTTPS at the proxy, then send `Strict-Transport-Security: max-age=63072000; includeSubDomains`. Express behind a proxy: `app.set('trust proxy', 1)` and `helmet()`. Django: `SECURE_SSL_REDIRECT = True`, `SECURE_HSTS_SECONDS = 63072000`, `SESSION_COOKIE_SECURE = True`, `CSRF_COOKIE_SECURE = True`. Rails: `config.force_ssl = true`.
+
+### Debug mode and error pages (`web/debug-*`)
+
+Errors in production return a generic message and a request id; the stack trace goes to your logs. Mount dev error pages (`errorhandler`, Werkzeug debugger, `DEBUG = True`) only in development.
+
+### Unused packages (`deps/unused-dependency`)
+
+Remove with `npm uninstall <name>`, then build and run the tests. If the build needs it but the app does not, move it to devDependencies. If it really is used (loaded by name from config or at runtime), accept that one finding by adding its fingerprint from the JSON report to `ignoreFindings` in `.preflightrc.json`.

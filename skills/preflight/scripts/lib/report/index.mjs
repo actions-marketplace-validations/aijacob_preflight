@@ -37,7 +37,7 @@ function loc(f) {
 }
 
 // ---------------------------------------------------------------- pretty
-export function pretty(result, { color = true, all = false } = {}) {
+export function pretty(result, { color = true, all = false, checklist = true } = {}) {
   const c = (code, s) => (color ? `\x1b[${code}m${s}\x1b[0m` : s);
   const bold = (s) => c('1', s);
   const dim = (s) => c('2', s);
@@ -76,6 +76,8 @@ export function pretty(result, { color = true, all = false } = {}) {
   }
 
   const bar = dim('─'.repeat(64));
+  if (result.compare) lines.push(...prettyCompare(result.compare, result.score, c, dim));
+  if (checklist && result.checklist) lines.push(...prettyChecklist(result.checklist, result.checklistSummary, c, dim));
   lines.push(` ${bar}`);
   const gradeStr = c(`1;38;2;${hexRgb(s.fortKnoxCertified ? '#1f6feb' : gradeColor(s.grade))}`, `${s.value}/100  ${s.fortKnoxCertified ? 'FORT KNOX' : s.grade}`);
   const counts = ORDER.slice(0, 4).map((k) => (s.counts[k] ? sevTag[k](`${s.counts[k]} ${k}`) : dim(`0 ${k}`))).join('  ');
@@ -96,6 +98,38 @@ export function pretty(result, { color = true, all = false } = {}) {
   return lines.join('\n');
 }
 
+const MARKS = { pass: ['32', '✓'], partial: ['32', '✓'], fail: ['1;31', '✗'], warn: ['33', '!'], action: ['1;31', '⚑'], 'not-run': ['2', '○'], manual: ['36', '?'], 'n/a': ['2', '–'] };
+export const STATUS_LABEL = { pass: 'Pass', partial: 'Pass (offline)', fail: 'Fix', warn: 'Minor', action: 'Act now', 'not-run': 'Not run', manual: 'Manual check', 'n/a': 'N/A' };
+
+function prettyChecklist(items, sum, c, dim) {
+  const out = [];
+  const bold = (s) => c('1', s);
+  out.push(` ${bold('27-point checklist')}  ${dim(`${sum.pass} pass · ${sum.fail + sum.action} to fix · ${sum.warn} minor · ${sum.manual + sum.notRun} to check · ${sum.na} n/a`)}`);
+  for (const it of items) {
+    const [code, mark] = MARKS[it.status];
+    let detail;
+    if (it.count && it.n !== 25) detail = `${it.count} finding${it.count > 1 ? 's' : ''}: ${it.rules.slice(0, 3).join(', ')}${it.rules.length > 3 ? ` +${it.rules.length - 3}` : ''}`;
+    else detail = it.note || '';
+    if (it.n === 25 && it.count) detail = it.note;
+    const fixed = it.fixed ? c('32', ` · ${it.fixed} fixed`) : '';
+    const text = it.status === 'fail' || it.status === 'action' ? detail : dim(detail);
+    out.push(`  ${c(code, mark)} ${String(it.n).padStart(2)}  ${it.title.padEnd(25)} ${text}${fixed}`);
+  }
+  out.push('');
+  return out;
+}
+
+function prettyCompare(cmp, score, c, dim) {
+  const out = [];
+  const delta = cmp.previousScore == null ? '' : ` (score ${cmp.previousScore} → ${score.value})`;
+  out.push(` ${c('1', 'Since the last scan')}${dim(delta)}  ${c('32', `${cmp.fixed.length} fixed`)} · ${cmp.open.length} still open · ${cmp.new.length ? c('1;31', `${cmp.new.length} new`) : '0 new'}`);
+  for (const f of cmp.fixed.slice(0, 12)) out.push(`  ${c('32', '✓')} ${f.title}  ${dim(loc(f))}`);
+  if (cmp.fixed.length > 12) out.push(`  ${dim(`+ ${cmp.fixed.length - 12} more fixed`)}`);
+  for (const f of cmp.new.slice(0, 12)) out.push(`  ${c('1;31', '+')} ${f.title}  ${dim(loc(f))}  ${dim('(new)')}`);
+  out.push('');
+  return out;
+}
+
 function hexRgb(hex) {
   const n = parseInt(hex.slice(1), 16);
   return `${(n >> 16) & 255};${(n >> 8) & 255};${n & 255}`;
@@ -114,6 +148,9 @@ export function json(result) {
     durationMs: result.durationMs,
     score: result.score,
     findings: result.findings.map(publicFinding),
+    checklist: result.checklist || undefined,
+    checklistSummary: result.checklistSummary || undefined,
+    compare: result.compare ? { previousScore: result.compare.previousScore, previousScannedAt: result.compare.previousScannedAt, fixed: result.compare.fixed, open: result.compare.open.map(publicFinding), new: result.compare.new.map(publicFinding) } : undefined,
     suppressed: result.suppressed.map((f) => ({ ...publicFinding(f), suppressedBy: f.suppressedBy })),
     baselined: result.baselined.map(publicFinding),
     notes: result.notes,
@@ -134,6 +171,26 @@ export function markdown(result) {
   out.push('');
   out.push(`Stack: ${result.stack.join(', ') || 'not detected'} · ${result.filesScanned} ${result.unit || 'files'} · mode: ${result.mode} · preflight ${result.version} · ${result.scannedAt.slice(0, 10)}`);
   out.push('');
+  if (result.compare) {
+    const c = result.compare;
+    out.push('## Since the last scan', '');
+    out.push(`${c.previousScore == null ? '' : `Score ${c.previousScore} → ${s.value}. `}**${c.fixed.length} fixed** · ${c.open.length} still open · ${c.new.length} new`, '');
+    for (const f of c.fixed) out.push(`- Fixed: ${mdEsc(f.title)} (\`${f.ruleId}\`, \`${mdEsc(loc(f))}\`)`);
+    for (const f of c.new) out.push(`- New: ${mdEsc(f.title)} (\`${f.ruleId}\`, \`${mdEsc(loc(f))}\`)`);
+    out.push('');
+  }
+  if (result.checklist) {
+    const sum = result.checklistSummary;
+    out.push('## 27-point checklist', '');
+    out.push(`${sum.pass} pass · ${sum.fail + sum.action} to fix · ${sum.warn} minor · ${sum.manual + sum.notRun} to check · ${sum.na} not applicable`, '');
+    out.push('| # | Check | Status | Details |', '|---|---|---|---|');
+    for (const it of result.checklist) {
+      const detail = it.count && it.n !== 25 ? `${it.count} finding(s): ${it.rules.map((r) => `\`${r}\``).join(', ')}` : mdEsc(it.note);
+      out.push(`| ${it.n} | ${it.title} | ${STATUS_LABEL[it.status]} | ${detail}${it.fixed ? ` (${it.fixed} fixed)` : ''} |`);
+    }
+    out.push('');
+    out.push('## Findings', '');
+  }
   if (!result.findings.length) out.push('No issues found.');
   else {
     out.push('| Severity | Finding | Where |');
@@ -219,6 +276,19 @@ const SEV_LABEL = { critical: 'Critical', high: 'High', medium: 'Medium', low: '
 
 // The preflight mark: runway lights and a takeoff.
 const MARK = '<svg class="mark" viewBox="200 690 1490 740" aria-hidden="true"><g fill="currentColor"><circle cx="300" cy="1330" r="80" opacity=".55"/><circle cx="530" cy="1330" r="80" opacity=".55"/><circle cx="760" cy="1330" r="80"/></g><g stroke="currentColor" stroke-width="170" stroke-linecap="round"><line x1="990" y1="1330" x2="1212.6" y2="973.8"/><line x1="1250" y1="1330" x2="1589.1" y2="787.3"/></g></svg>';
+
+function htmlChecklist(items, sum) {
+  const rows = items.map((it) => {
+    const detail = it.count && it.n !== 25 ? `${it.count} finding${it.count > 1 ? 's' : ''}: ${it.rules.map((r) => `<code>${h(r)}</code>`).join(' ')}` : h(it.note);
+    return `<tr class="st-${it.status.replace('/', '')}"><td class="cn">${it.n}</td><td><span class="ct">${h(it.title)}</span><span class="cg">${h(it.goal)}</span></td><td class="cs"><span class="pill">${STATUS_LABEL[it.status]}</span></td><td class="cd">${detail}${it.fixed ? ` <span class="fx">${it.fixed} fixed</span>` : ''}</td></tr>`;
+  }).join('');
+  return `<section class="checklist"><h2>27-point checklist<span class="count">${sum.pass} pass · ${sum.fail + sum.action} to fix · ${sum.warn} minor · ${sum.manual + sum.notRun} to check · ${sum.na} n/a</span></h2><table><tbody>${rows}</tbody></table></section>`;
+}
+
+function htmlCompare(cmp, s) {
+  const li = (f, kind) => `<li class="${kind}"><span>${kind === 'fixed' ? 'Fixed' : 'New'}</span>${h(f.title)} <code>${h(loc(f))}</code></li>`;
+  return `<section class="compare"><h2>Since the last scan<span class="count">${cmp.previousScore == null ? '' : `score ${cmp.previousScore} → ${s.value} · `}${cmp.fixed.length} fixed · ${cmp.open.length} still open · ${cmp.new.length} new</span></h2><ul>${cmp.fixed.map((f) => li(f, 'fixed')).join('')}${cmp.new.map((f) => li(f, 'new')).join('')}</ul></section>`;
+}
 
 export function html(result) {
   const s = result.score;
@@ -306,6 +376,24 @@ pre{background:var(--code);border-radius:6px;padding:8px 12px;margin:8px 0 0;fon
 .fix h4{font-size:13px;font-weight:600;margin:0 0 4px}
 .fix p{color:var(--ink-2)}
 .empty{color:var(--ink-2)}
+.checklist table{width:100%;border-collapse:collapse;font-size:14px}
+.checklist td{padding:10px 8px 10px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.checklist .cn{width:28px;font-family:var(--mono);font-size:12px;color:var(--ink-3);padding-top:12px}
+.checklist .ct{display:block;font-weight:500}
+.checklist .cg{display:block;font-size:12.5px;color:var(--ink-3);max-width:44ch;text-wrap:pretty}
+.checklist .cs{width:120px}
+.checklist .cd{font-size:13px;color:var(--ink-2)}
+.checklist .cd code{font-size:11.5px}
+.pill{display:inline-block;font-size:12px;font-weight:500;padding:2px 8px;border-radius:10px;background:var(--code);color:var(--ink-2);white-space:nowrap}
+.st-pass .pill,.st-partial .pill{background:color-mix(in srgb,var(--clear) 14%,transparent);color:var(--clear)}
+.st-fail .pill,.st-action .pill{background:color-mix(in srgb,var(--critical) 14%,transparent);color:var(--critical)}
+.st-warn .pill{background:color-mix(in srgb,var(--medium) 16%,transparent);color:var(--medium)}
+.fx{color:var(--clear);font-size:12px;margin-left:6px}
+.compare ul{list-style:none;margin:0;padding:0}
+.compare li{padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+.compare li span{display:inline-block;width:56px;font-size:12px;font-weight:600}
+.compare li.fixed span{color:var(--clear)}.compare li.new span{color:var(--critical)}
+@media (max-width:640px){.checklist .cg{display:none}.checklist .cs{width:auto}}
 footer{margin-top:48px;padding-top:16px;border-top:1px solid var(--line);font-size:13px;color:var(--ink-3)}
 footer ul{list-style:none;margin:0 0 12px;padding:0}
 footer li{margin-bottom:4px}
@@ -319,6 +407,7 @@ footer a{color:var(--ink-2)}
 <p class="meta">${h(result.stack.join(', ') || 'Stack not detected')} · ${result.filesScanned} ${result.unit || 'files'} · ${h(result.mode)} scan · ${h(result.scannedAt.slice(0, 16).replace('T', ' '))} UTC</p>
 <div class="score"><div><div class="figure">${s.value}<small>/100</small></div><div class="grade">${s.fortKnoxCertified ? 'Fort Knox certified' : `Grade ${s.grade}`}</div></div>
 <div><p class="verdict">${h(s.verdict)}</p><div class="runway" role="img" aria-label="${ORDER.slice(0, 4).map((k) => `${s.counts[k]} ${k}`).join(', ')}">${bar}</div><ul class="tally">${tally}</ul></div></div>
+${result.compare ? htmlCompare(result.compare, s) : ''}${result.checklist ? htmlChecklist(result.checklist, result.checklistSummary) : ''}
 ${sections || '<p class="empty">No issues found. Static checks only see patterns: the Fort Knox review checklist covers what needs human eyes.</p>'}
 <footer><ul>${footer}</ul>Generated by <a href="https://github.com/aijacob/preflight">preflight</a>.</footer>
 </main></body></html>

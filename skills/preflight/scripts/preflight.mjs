@@ -244,6 +244,21 @@ function cmdExplain(opts) {
   return 0;
 }
 
+/**
+ * The Action reference for a generated workflow: this release's commit SHA with the version as a comment
+ * (what preflight's own ci/unpinned-action rule asks for), or the version tag when GitHub can't be reached.
+ */
+function actionRef() {
+  try {
+    const out = execFileSync('git', ['ls-remote', 'https://github.com/aijacob/preflight.git', `refs/tags/v${VERSION}`], { encoding: 'utf8', timeout: 8000, stdio: ['ignore', 'pipe', 'ignore'] });
+    const sha = (out.match(/^([0-9a-f]{40})\s/) || [])[1];
+    if (sha) return `${sha} # v${VERSION}`;
+  } catch {
+    /* offline: fall back to the tag */
+  }
+  return `v${VERSION}`;
+}
+
 const WORKFLOW = `name: preflight
 on:
   push:
@@ -259,7 +274,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: aijacob/preflight@v1
+      - uses: aijacob/preflight@__PREFLIGHT_REF__
         with:
           fail-on: high
 `;
@@ -276,7 +291,7 @@ function cmdInit(opts) {
     const wf = join(root, '.github', 'workflows', 'preflight.yml');
     if (!existsSync(wf)) {
       mkdirSync(dirname(wf), { recursive: true });
-      writeFileSync(wf, WORKFLOW);
+      writeFileSync(wf, WORKFLOW.replace('__PREFLIGHT_REF__', actionRef()));
       done.push('Created .github/workflows/preflight.yml');
     } else done.push('.github/workflows/preflight.yml already exists (left unchanged)');
   }

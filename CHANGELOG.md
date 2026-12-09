@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.3 (2026-12-09)
+
+- `preflight init --ci` pins the GitHub Action to this release's commit SHA (`aijacob/preflight@<sha> # v1.1.3`), the way preflight's own `ci/unpinned-action` rule asks, and falls back to the exact version tag when GitHub cannot be reached. It used to write `@v1`, which still pointed at 1.0.0, so new workflows ran the first release.
+- The README's Action example uses an exact version.
+
 ## 1.1.2 (2026-12-09)
 
 A false-positive sweep. preflight was run against 31 real open-source apps (cal.com, dub, Ghost, Supabase, Medusa, Twenty, Outline, Immich, Formbricks, NetBox, Saleor, trigger.dev, Novu and others), and every critical, high and medium finding was checked by hand. Across the corpus, critical and high findings went from 446 (1.1.1) to 27, and every one of the 27 was confirmed real; medium findings went from 1,158 to 86. 15 new regression tests keep the code shapes that caused the false positives.

@@ -2,6 +2,7 @@
 // Used by the peer-outlier rules (a route that skips the check its siblings make) and by `preflight threat-model`.
 import { posix } from 'node:path';
 import { view } from './context.mjs';
+import { escapeRe } from './util.mjs';
 import { matches } from './rules/registry.mjs';
 import { djangoEntries, laravelEntries, railsEntries, goEntries } from './surface-frameworks.mjs';
 import {
@@ -58,7 +59,7 @@ function localAuthHelpers(code) {
     const body = code.slice(m.index, m.index + 1500).split(/\n(?:export\s|async\s+function\s|function\s)/)[0];
     if (AUTH_SIGNAL.test(body.replace(/^[^\n{]*/, ''))) names.push(name);
   }
-  return names.length ? new RegExp(`(?<![\\w$.])(?:${names.map((n) => n.replace(/\$/g, '\\$')).join('|')})\\s*\\(`) : null;
+  return names.length ? new RegExp(`(?<![\\w$.])(?:${names.map((n) => escapeRe(n)).join('|')})\\s*\\(`) : null;
 }
 
 function nextGroup(f, url) {

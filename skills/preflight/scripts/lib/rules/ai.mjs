@@ -1,6 +1,7 @@
 // AI endpoints: denial-of-wallet, keys in the browser, prompt injection sinks.
 import { defineRules, finding, matches } from './registry.mjs';
 import { view } from '../context.mjs';
+import { escapeRe } from '../util.mjs';
 import { AUTH_SIGNAL, RATE_LIMIT_SIGNAL, middlewareProtects, routeUrl, authHelpers } from './auth.mjs';
 
 export const AI_CALL = /\.chat\.completions\.create\s*\(|\.responses\.create\s*\(|\.completions\.create\s*\(|\.images\.(?:generate|edit)\s*\(|\.audio\.(?:speech|transcriptions)\.create\s*\(|\.messages\.(?:create|stream)\s*\(|\b(?:generateText|streamText|generateObject|streamObject|generateImage|experimental_generateImage|embedMany|streamUI)\s*\(|\.generateContent(?:Stream)?\s*\(|\.models\.generateContent|replicate\.run\s*\(|\.invoke\s*\(\s*\[|new\s+Chat(?:OpenAI|Anthropic|Groq|GoogleGenerativeAI)\s*\(|together\.chat|fal\.(?:run|subscribe)\s*\(|elevenlabs|textToSpeech/;
@@ -98,12 +99,12 @@ function outputSinkChecks(f, v, code, out) {
   }
   // One level of propagation: `const html = marked(answer)` / `const cleaned = answer.trim()`.
   for (const name of [...vars]) {
-    for (const m of matches(code, new RegExp(String.raw`(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*[^;\n]{0,120}(?<![\w$.])${name.replace(/\$/g, '\\$')}(?![\w$])[^;\n]{0,80}`, 'g'))) {
+    for (const m of matches(code, new RegExp(String.raw`(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*[^;\n]{0,120}(?<![\w$.])${escapeRe(name)}(?![\w$])[^;\n]{0,80}`, 'g'))) {
       if (/sanitize|DOMPurify|escape|xss|purify|parse\s*\(|safeParse|zod|schema|validate/i.test(m[0])) continue;
       vars.add(m[1]);
     }
   }
-  const tainted = vars.size ? new RegExp(String.raw`(?<![\w$.])(?:${[...vars].map((n) => n.replace(/\$/g, '\\$')).join('|')})(?![\w$])|${LLM_TEXT}`) : new RegExp(LLM_TEXT);
+  const tainted = vars.size ? new RegExp(String.raw`(?<![\w$.])(?:${[...vars].map((n) => escapeRe(n)).join('|')})(?![\w$])|${LLM_TEXT}`) : new RegExp(LLM_TEXT);
   const seen = new Set();
   for (const [kind, rx, what] of LLM_SINKS) {
     for (const m of matches(code, rx)) {

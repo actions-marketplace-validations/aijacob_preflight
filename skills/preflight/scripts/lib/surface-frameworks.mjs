@@ -3,6 +3,7 @@
 // Each entry has the same shape as the ones in surface.mjs. When the code cannot show whether a handler is
 // protected (a base class or middleware defined outside the repo), `authUnknown` is set and the outlier rules skip it.
 import { posix } from 'node:path';
+import { escapeRe } from './util.mjs';
 import { view } from './context.mjs';
 import { stripHashComments, stripJsComments } from './util.mjs';
 
@@ -279,7 +280,7 @@ function laravelMounts(ctx) {
   }
   // Expand group names inside each mount's middleware list.
   for (const mount of mounts.values()) {
-    for (const [name, classes] of groupsByName) if (new RegExp(`['"]${name}['"]`).test(mount.mw)) mount.mw += ` ${classes}`;
+    for (const [name, classes] of groupsByName) if (new RegExp(`['"]${escapeRe(name)}['"]`).test(mount.mw)) mount.mw += ` ${classes}`;
   }
   ctx._laravelMounts = { mounts, groupsByName };
   return ctx._laravelMounts;

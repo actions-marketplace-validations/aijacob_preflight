@@ -1,6 +1,7 @@
 // Session and token lifecycle (tokens that never expire, sessions kept across login) and unbounded page sizes.
 import { defineRules, finding, matches } from './registry.mjs';
 import { view } from '../context.mjs';
+import { escapeRe } from '../util.mjs';
 
 defineRules([
   { id: 'auth/jwt-no-expiry', category: 'auth', severity: 'medium', confidence: 'medium', title: 'JWT signed without an expiry', why: 'A token with no `exp` claim is valid forever. If one leaks (a log, a browser extension, a shared screenshot), it keeps working until you rotate the signing secret, which logs out every user.', fix: 'Set an expiry when signing: `jwt.sign(payload, secret, { expiresIn: "15m" })`, jose `.setExpirationTime("15m")`, PyJWT `{"exp": now + timedelta(minutes=15)}`. Use a refresh token (stored server-side, revocable) for long sessions.', cwe: 'CWE-613' },
@@ -161,9 +162,10 @@ function unboundedJs(f, v, code, out) {
   for (const m of matches(code, new RegExp(String.raw`(?:const|let)\s+(${LIMIT_NAME})\s*=\s*(?:Number|parseInt|parseFloat|\+)?\s*\(?\s*${reqValue}[^;\n]*`, 'gi'))) {
     if (/Math\.min|clamp|\|\|\s*\d+\s*,\s*\d+\)/.test(m[0])) continue;
     const name = m[1];
+    const n = escapeRe(name);
     const after = code.slice(m.index + m[0].length, m.index + 2500);
-    if (new RegExp(String.raw`Math\.min\([^)]*\b${name}\b|\b${name}\s*>\s*\w|\b${name}\s*=\s*Math\.min|if\s*\([^)]*\b${name}\b[^)]*>`).test(after)) continue;
-    const use = after.match(new RegExp(String.raw`\b(?:take|limit|first|pageSize|perPage)\s*:\s*${name}\b|\.(?:limit|take)\s*\(\s*${name}\s*\)|LIMIT\s+\$\{\s*${name}\s*\}`));
+    if (new RegExp(String.raw`Math\.min\([^)]*\b${n}\b|\b${n}\s*>\s*\w|\b${n}\s*=\s*Math\.min|if\s*\([^)]*\b${n}\b[^)]*>`).test(after)) continue;
+    const use = after.match(new RegExp(String.raw`\b(?:take|limit|first|pageSize|perPage)\s*:\s*${n}\b|\.(?:limit|take)\s*\(\s*${n}\s*\)|LIMIT\s+\$\{\s*${n}\s*\}`));
     if (!use) continue;
     const useAt = m.index + m[0].length + use.index;
     if (!fromRequest(m[0])) continue;
@@ -178,9 +180,10 @@ function unboundedPy(f, v, code, out) {
   for (const m of matches(code, new RegExp(String.raw`\bdef\s+\w+\s*\([^)]{0,600}?\b(${LIMIT_NAME})\s*:\s*int\s*=\s*(?:Query\s*\(([^)]*)\)|\d+)`, 'gi'))) {
     if (m[2] !== undefined && /\ble\s*=|\blt\s*=/.test(m[2])) continue;
     const name = m[1];
+    const n = escapeRe(name);
     const body = code.slice(m.index, m.index + 3000).split(/\n(?:@|def\s|class\s)/)[0];
-    if (!new RegExp(String.raw`\.limit\(\s*${name}\s*\)|\[\s*[\w]*\s*:\s*${name}\s*\]|LIMIT\s*%s|limit=${name}\b`).test(body)) continue;
-    if (new RegExp(String.raw`min\(\s*${name}|${name}\s*=\s*min\(|if\s+${name}\s*>`).test(body)) continue;
+    if (!new RegExp(String.raw`\.limit\(\s*${n}\s*\)|\[\s*[\w]*\s*:\s*${n}\s*\]|LIMIT\s*%s|limit=${n}\b`).test(body)) continue;
+    if (new RegExp(String.raw`min\(\s*${n}|${n}\s*=\s*min\(|if\s+${n}\s*>`).test(body)) continue;
     out.push(finding('web/unbounded-page-size', { file: f, index: m.index + m[0].indexOf(name) }));
   }
 }

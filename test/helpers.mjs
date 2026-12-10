@@ -2,6 +2,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { randomInt } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { runScan } from '../skills/preflight/scripts/lib/scan.mjs';
 
@@ -57,7 +58,7 @@ const j = (...p) => p.join('');
 export const B62 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 export function r(n, alphabet = B62) {
   let s = '';
-  for (let i = 0; i < n; i++) s += alphabet[Math.floor(Math.random() * alphabet.length)];
+  for (let i = 0; i < n; i++) s += alphabet[randomInt(alphabet.length)];
   return s;
 }
 const HEX = '0123456789abcdef';

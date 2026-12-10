@@ -2,6 +2,7 @@
 // unsafe deserialization, open redirects. Light intra-file taint tracking.
 import { defineRules, finding, matches } from './registry.mjs';
 import { view } from '../context.mjs';
+import { escapeRe } from '../util.mjs';
 
 defineRules([
   { id: 'injection/sql', category: 'injection', severity: 'high', title: 'SQL built from strings', why: 'Values are concatenated or interpolated into a SQL string. A crafted input can read or delete your whole database (SQL injection).', fix: 'Use parameters: `db.query("select * from t where id = $1", [id])`, Prisma `$queryRaw` tagged templates, or the `sql` tag of your driver. Never `$queryRawUnsafe` with user input.', cwe: 'CWE-89' },
@@ -37,7 +38,7 @@ export function handlesRequests(f, code) {
 /** The value is checked against a fixed list before use (`if (!ALLOWED_FILES.has(file)) return notFound()`). */
 function allowlisted(code, args) {
   const names = (args.match(/[A-Za-z_$][\w$]*/g) || []).filter((n) => !/^(path|join|resolve|process|cwd|__dirname|utf-?8|const|await)$/.test(n));
-  return names.some((n) => new RegExp(String.raw`\b\w*(?:ALLOWED|allowed|Allowed|VALID|valid|Valid|whitelist|allowlist|known|Known|KNOWN|SUPPORTED|supported)\w*\.(?:has|includes)\(\s*${n.replace(/\$/g, '\\$')}\s*\)`).test(code));
+  return names.some((n) => new RegExp(String.raw`\b\w*(?:ALLOWED|allowed|Allowed|VALID|valid|Valid|whitelist|allowlist|known|Known|KNOWN|SUPPORTED|supported)\w*\.(?:has|includes)\(\s*${escapeRe(n)}\s*\)`).test(code));
 }
 
 export function taintPattern(code, requestFile = true) {
@@ -177,7 +178,7 @@ export function checkInjection(ctx) {
           if (/\b(?:location\.(?:search|href|pathname)|window\.|document\.)/.test(code.slice(Math.max(0, m.index - 600), m.index))) continue;
           // The host is checked first (`target.origin !== new URL(SLACK).origin`, an allowlist of hosts).
           const base = (arg.match(/^\s*([A-Za-z_$][\w$]*)/) || [])[1];
-          if (base && new RegExp(String.raw`\b${base.replace(/\$/g, '\\$')}\??\.(?:origin|host|hostname)\s*[!=]==?|(?:ALLOWED|allowed|Allowed|trusted|TRUSTED)\w*(?:Hosts?|Origins?|Domains?|Urls?)\w*\.(?:has|includes|some)\(`).test(code)) continue;
+          if (base && new RegExp(String.raw`\b${escapeRe(base)}\??\.(?:origin|host|hostname)\s*[!=]==?|(?:ALLOWED|allowed|Allowed|trusted|TRUSTED)\w*(?:Hosts?|Origins?|Domains?|Urls?)\w*\.(?:has|includes|some)\(`).test(code)) continue;
           out.push(finding('injection/ssrf', { file: f, index: m.index }));
         }
         // Path traversal
@@ -207,8 +208,8 @@ export function checkInjection(ctx) {
       }
       for (const m of matches(code, /new\s+Function\s*\(([^)\n]{0,800})\)/g)) {
         // Only string literals (`new Function('specifier', 'return import(specifier)')`): fixed code, nothing injected.
-        if (/^\(\s*(?:(?:'[^'\n]*'|"[^"\n]*"|`[^`$]*`)\s*,?\s*)*\)/.test(code.slice(m.index + m[0].indexOf('('), m.index + m[0].indexOf('(') + 900))) continue;
-        if (/^\s*(?:['"`][^'"`$]{0,800}['"`]\s*,?\s*)*$/.test(m[1])) continue;
+        if (/^\(\s*(?:(?:'[^'\n]*'|"[^"\n]*"|`[^`$]*`)\s*(?:,\s*)?)*\)/.test(code.slice(m.index + m[0].indexOf('('), m.index + m[0].indexOf('(') + 900))) continue;
+        if (/^\s*(?:['"`][^'"`$]{0,800}['"`]\s*(?:,\s*)?)*$/.test(m[1])) continue;
         out.push(finding('injection/code-eval', { file: f, index: m.index, severity: evalSev(m[1]) }));
       }
       for (const m of matches(code, /\bvm\.(?:runInNewContext|runInThisContext|runInContext|compileFunction)\s*\(([^\n]{0,300})/g)) out.push(finding('injection/code-eval', { file: f, index: m.index, severity: evalSev(m[1]) }));

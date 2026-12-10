@@ -19,8 +19,8 @@ const STACK_PACKAGES = [
   ['@kinde-oss/kinde-auth-nextjs', 'Kinde'], ['convex', 'Convex'], ['@trpc/server', 'tRPC'], ['graphql', 'GraphQL'],
 ];
 
-const CLIENT_DIRECTIVE = /^(?:\s|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*['"]use client['"]/;
-const SERVER_DIRECTIVE = /^(?:\s|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*['"]use server['"]/;
+const CLIENT_DIRECTIVE = /^(?:\s|\/\/[^\n]*\n|\/\*[^*]*\*+(?:[^/*][^*]*\*+)*\/)*['"]use client['"]/;
+const SERVER_DIRECTIVE = /^(?:\s|\/\/[^\n]*\n|\/\*[^*]*\*+(?:[^/*][^*]*\*+)*\/)*['"]use server['"]/;
 
 export function buildContext(root, files, gitState, options) {
   const ctx = {

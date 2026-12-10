@@ -1,6 +1,7 @@
 // Payments and webhooks: unverified webhooks, client-controlled prices.
 import { defineRules, finding, matches } from './registry.mjs';
 import { view } from '../context.mjs';
+import { escapeRe } from '../util.mjs';
 import { isWebhookRoute, AUTH_SIGNAL } from './auth.mjs';
 
 defineRules([
@@ -92,7 +93,7 @@ export function checkPayments(ctx) {
 // const h = request.headers.get(SECRET_HEADER); if (h !== SYNC_SECRET) ...
 function headerVarCompared(code) {
   for (const m of code.matchAll(/(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:\w+\.)?(?:headers\.get\(|headers\[)/g)) {
-    const name = m[1].replace(/\$/g, '\\$');
+    const name = escapeRe(m[1]);
     const cmp = new RegExp(`(?<![\\w$])${name}\\s*(?:!==?|===?)\\s*[\\w.]*(?:secret|token|key)|(?:secret|token|key)\\w*\\s*(?:!==?|===?)\\s*${name}(?![\\w$])|timingSafeEqual\\([^)]*${name}`, 'i');
     if (cmp.test(code)) return true;
   }

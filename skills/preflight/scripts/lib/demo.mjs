@@ -4,13 +4,12 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 
 const B62 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 export function rand(n, alphabet = B62) {
-  const bytes = randomBytes(n);
   let s = '';
-  for (let i = 0; i < n; i++) s += alphabet[bytes[i] % alphabet.length];
+  for (let i = 0; i < n; i++) s += alphabet[randomInt(alphabet.length)];
   return s;
 }
 const b64url = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');

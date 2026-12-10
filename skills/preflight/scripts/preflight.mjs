@@ -313,7 +313,7 @@ function cmdInit(opts) {
       '# preflight: block commits that add secrets or high-risk issues',
       `${cmd} --staged --fail-on high --quiet`,
       'preflight_code=$?',
-      `if [ "$preflight_code" -eq 1 ]; then echo "preflight blocked this commit. See details with: ${cmd.replace(/"/g, '\\"')} --staged"; exit 1; fi`,
+      `if [ "$preflight_code" -eq 1 ]; then echo "preflight blocked this commit. See details with: ${cmd.replace(/[\\"$`]/g, '\\$&')} --staged"; exit 1; fi`,
       'if [ "$preflight_code" -ne 0 ]; then echo "preflight could not run (exit $preflight_code); commit allowed."; fi',
     ].join('\n');
     if (existsSync(hook) && readFileSync(hook, 'utf8').includes('preflight')) done.push('pre-commit hook already runs preflight');

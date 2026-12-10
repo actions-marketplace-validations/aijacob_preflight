@@ -5,7 +5,7 @@ import { defineRules, finding, matches } from './registry.mjs';
 import { view } from '../context.mjs';
 import { parseEnv, resolveImport, envFileKind } from './exposure.mjs';
 import { isEnvTemplate } from '../walk.mjs';
-import { isPlaceholder } from '../util.mjs';
+import { isPlaceholder, escapeRe } from '../util.mjs';
 
 export const AUTH_SIGNAL = /\b(?:auth|getAuth|currentUser|getServerSession|getSession|getUser|getClaims|getToken|requireAuth\w*|requireUser\w*|requireAdmin\w*|requireSession\w*|requireRole\w*|ensureAuth\w*|ensureUser\w*|withAuth\w*|isAuthenticated|verifyToken\w*|verifyAuth\w*|verifyIdToken|verifySession\w*|verifyJwt\w*|validateRequest|validateSession\w*|validateToken\w*|jwtVerify|getKindeServerSession|withApiAuthRequired|getAccessToken|getCurrentUser\w*|getLoggedInUser\w*|checkAuth\w*|assertAuth\w*|assertUser\w*|authenticate\w*|authorize\w*|getViewer|getSessionUser\w*|hasRole|checkPermission\w*|checkRole\w*|requirePermission\w*)\s*\(|jwt\.verify\s*\(|\.auth\.(?:getUser|getClaims|getSession|api\.getSession)\s*\(|\bauth\.protect\s*\(|\.protect\s*\(\s*\)|session\??\.user|\breq\.user\b|\brequest\.user\b|locals\.(?:user|session)|ctx\.(?:user|session)|headers\(\)\.get\(\s*['"]authorization|\.headers\.get\(\s*['"]authorization|req\.headers\.authorization|req\.headers\[['"]authorization|['"]x-api-key['"]|CRON_SECRET|timingSafeEqual|protectedProcedure|authedProcedure|authActionClient|authenticatedAction|privateProcedure|\bverify\w*(?:Token|Session|Auth|Signature|Jwt|Key|Hmac|Request|Caller)\w*\s*\(|\bvalidate\w*(?:Token|Session|Auth|ApiKey)\w*\s*\(|\.get\(\s*['"]authorization['"]\s*\)|verifySignatureAppRouter|verifySignatureEdge|new\s+Receiver\s*\(|@upstash\/workflow|@upstash\/qstash\/nextjs|serveMany|unkey\.keys\.verify|verifyKey\s*\(/i;
 export const RATE_LIMIT_SIGNAL = /rate.?limit|loginAttempts|login_attempts|failedAttempts|failed_attempts|failedLogin\w*|lock(?:ed)?_?[Uu]ntil|lockout|maxAttempts|MAX_LOGIN_ATTEMPTS|ratelimit|limiter|throttl|slowDown|arcjet|@unkey|unkey\.|checkLimit|consumeLimit|quota|usage(?:Limit|Exceeded|Check)|\w*Usage\w*Exceeded|checkUsage|creditsRemaining|deductCredits|\bcredits?\b.{0,800}(?:<|<=|>=|>)|tokensRemaining|botid|turnstile|recaptcha|hcaptcha/i;
@@ -156,7 +156,7 @@ export function authHelpers(ctx) {
   }
   // Helpers built on helpers: `errorAccess()` calls `parseRequest()` (which rejects anonymous callers) and returns its error.
   if (names.size) {
-    const known = new RegExp(`(?<![\\w$.])(?:${[...names].map((n) => n.replace(/\$/g, '\\$')).join('|')})\\s*\\(`);
+    const known = new RegExp(`(?<![\\w$.])(?:${[...names].map((n) => escapeRe(n)).join('|')})\\s*\\(`);
     for (const f of ctx.files) {
       if (f.lang !== 'js' || f.isBuilt || f.isNonProd || f.isClient || f.isRoute) continue;
       const code = view(f)?.code;
@@ -170,7 +170,7 @@ export function authHelpers(ctx) {
       }
     }
   }
-  const re = names.size ? new RegExp(`(?<![\\w$.])(?<!function\\s{1,8})(?<!function\\*\\s{0,8})(?:${[...names].map((n) => n.replace(/\$/g, '\\$')).join('|')})\\s*\\(`) : null;
+  const re = names.size ? new RegExp(`(?<![\\w$.])(?<!function\\s{1,8})(?<!function\\*\\s{0,8})(?:${[...names].map((n) => escapeRe(n)).join('|')})\\s*\\(`) : null;
   ctx._authHelpers = { names, calls: (code) => !!re && re.test(code) };
   return ctx._authHelpers;
 }
@@ -239,7 +239,7 @@ function routeHandlerCode(ctx, f, code) {
   for (const n of ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']) if (imported.has(n)) specs.add(imported.get(n));
   // Handlers that hand the request to an imported function (`return revalidate(req)`): that function is the handler.
   const follow = new Set();
-  for (const [name, spec] of imported) if (new RegExp(String.raw`(?<![\w$.])${name.replace(/\$/g, '\\$')}\s*\(\s*(?:req|request|ctx|c|event)\b`).test(code)) follow.add(spec);
+  for (const [name, spec] of imported) if (new RegExp(String.raw`(?<![\w$.])${escapeRe(name)}\s*\(\s*(?:req|request|ctx|c|event)\b`).test(code)) follow.add(spec);
   for (const spec of follow) {
     const target = resolveImport(ctx, f.path, spec);
     const tc = target && view(target)?.code;

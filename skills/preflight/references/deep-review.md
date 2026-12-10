@@ -49,9 +49,25 @@ For every id it lists, start a fresh agent that has not seen the reviewer's reas
 > Decide one verdict:
 > - `confirmed`: the code allows the attack as described (or a corrected version of it), and nothing in front of it stops it.
 > - `needs_validation`: it is real only if one fact holds that the code cannot show (a deployment setting, a provider behaviour, a feature flag). Name that fact.
-> - `rejected`: something stops it. Name the file and line of the control.
+> - `rejected`: something stops it. Name the file and line of the control, or the framework default (`references/framework-defaults.md`).
 >
-> Write `<project>/.preflight/review/checks/<id>.json`: `{ "id": "<id>", "verdict": "...", "reason": "one or two sentences with file:line", "missingFact": "only for needs_validation", "severity": "only if the original severity is wrong" }`.
+> Write `<project>/.preflight/review/checks/<id>.json`: `{ "id": "<id>", "verdict": "...", "reason": "one or two sentences with file:line", "missingFact": "only for needs_validation", "severity": "only if the original severity is wrong" }`. If you change the severity, say why in the reason.
+
+To save cost on a large review, one checker may take a few findings (three or four) instead of one, as long as it never saw the review that produced them. Low findings are not checked by default; `REVIEW.md` lists them as leads.
+
+Give the checker `references/framework-defaults.md` too: most rejected findings are controls a framework applies on its own.
+
+### 5b. Prove it on a local run (recommended for critical and high)
+
+A finding confirmed by reading is strong; one proven by a request is certain, and it gives the fix a test. Do this yourself (not in a read-only agent), and only when the person agrees and the app runs locally or on a test environment they named:
+
+1. Start the app locally (the THREAT-MODEL.md Validation section says how) or use their test URL. Never production, never real customer data.
+2. Create or use two ordinary test accounts, plus an admin if the finding is about roles. Never use someone's real account.
+3. Send the smallest request that shows the attack, as the wrong principal: for example, user B's session cookie on user A's record. Use `curl` and record the command with the cookie or token replaced by `<B's session>`.
+4. Write the result into the same check file: `"proof": { "how": "request", "command": "curl -X DELETE http://localhost:3000/api/projects/123 -H 'Cookie: <B's session>'", "result": "204 No Content; project 123 (owned by A) was deleted" }`. A failing test in the project's own test suite works too (`"how": "test"`).
+5. After the fix, run the same request again: it must fail (401, 403 or 404). Keep it as a regression test where the project has tests.
+
+If the request does not reproduce it, change the verdict to `needs_validation` or `rejected` and say why. `REVIEW.md` marks proven findings.
 
 Then run `review merge` again. Only `confirmed` findings are reported as findings; `needs_validation` ones are reported with their missing fact; `rejected` ones are listed with the reason.
 

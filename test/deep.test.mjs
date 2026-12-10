@@ -434,3 +434,135 @@ test('a scan with every new checker stays fast and error-free on the demo app', 
     cleanup(dir);
   }
 });
+
+// ---------- Django, Laravel, Rails and Go entry points ----------
+
+test('Django: urls, function and class views, DRF viewsets, mixins from project base classes', async () => {
+  await check({
+    'requirements.txt': 'Django==5.2.7\ndjangorestframework==3.16.1\n',
+    'config/urls.py': "from django.urls import path, include\nurlpatterns = [path('api/', include('notes.urls')), path('admin/', admin.site.urls)]\n",
+    'notes/urls.py': "from django.urls import path\nfrom rest_framework.routers import DefaultRouter\nfrom . import views\nrouter = DefaultRouter()\nrouter.register(r'tags', views.TagViewSet)\nurlpatterns = [\n  path('notes/', views.NoteList.as_view()),\n  path('notes/<int:pk>/', views.NoteDetail.as_view()),\n  path('notes/<int:pk>/share/', views.share_note),\n  path('notes/<int:pk>/pin/', views.pin_note),\n  path('notes/<int:pk>/archive/', login_required(views.archive_note)),\n  path('notes/<int:pk>/purge/', views.purge_note),\n  path('login/', views.login_view),\n]\n",
+    'notes/base.py': "class ProtectedApi(APIView):\n    permission_classes = [IsAuthenticated]\n",
+    'notes/views.py': "from .base import ProtectedApi\nclass NoteList(ProtectedApi):\n    def get(self, request):\n        return Note.objects.filter(owner=request.user)\n    def post(self, request):\n        Note.objects.create(owner=request.user)\nclass NoteDetail(LoginRequiredMixin, View):\n    def post(self, request, pk):\n        Note.objects.get(pk=pk).save()\nclass TagViewSet(viewsets.ModelViewSet):\n    permission_classes = [IsAuthenticated]\n    queryset = Tag.objects.all()\n@login_required\n@require_POST\ndef share_note(request, pk):\n    Note.objects.get(pk=pk).save()\n@login_required\n@require_POST\ndef pin_note(request, pk):\n    Note.objects.get(pk=pk).save()\n@require_POST\ndef archive_note(request, pk):\n    Note.objects.get(pk=pk).save()\n@require_POST\ndef purge_note(request, pk):\n    Note.objects.filter(pk=pk).delete()\ndef login_view(request):\n    pass\n",
+  }, (res) => {
+    const eps = res._ctx._entryPoints;
+    const get = (p, m) => eps.find((e) => e.path === p && e.method === m);
+    assert.equal(get('/api/notes/', 'POST').auth, true); // through the project base class
+    assert.equal(get('/api/notes/<int:pk>/', 'POST').auth, true);
+    assert.equal(get('/api/tags/', 'DELETE').auth, true);
+    assert.equal(get('/api/notes/<int:pk>/archive/', 'POST').auth, true); // wrapped in urls.py
+    assert.equal(get('/api/notes/<int:pk>/purge/', 'POST').auth, false);
+    assert.deepEqual(byRule(res, 'auth/route-outlier').map((f) => `${f.file}:${f.line}`), ['notes/views.py:25']);
+  });
+});
+
+test('Laravel: groups, mounted route files, Kernel middleware groups, role middleware and resources', async () => {
+  await check({
+    'composer.json': JSON.stringify({ require: { 'laravel/framework': '^11.0' } }),
+    'app/Http/Kernel.php': "<?php\nclass Kernel {\n    protected $middlewareGroups = [\n        'web' => [StartSession::class],\n        'api' => [ThrottleRequests::class, ApiAuthenticate::class],\n    ];\n}\n",
+    'routes/web.php': "<?php\nRoute::get('/', [HomeController::class, 'index']);\nRoute::post('/login', [LoginController::class, 'store']);\nRoute::middleware('auth')->group(function () {\n    Route::post('/projects', [ProjectController::class, 'store']);\n    Route::put('/projects/{id}', [ProjectController::class, 'update']);\n    Route::delete('/projects/{id}', [ProjectController::class, 'destroy']);\n    require __DIR__.'/admin.php';\n});\nRoute::post('/projects/{id}/transfer', [ProjectController::class, 'transfer']);\n",
+    'routes/admin.php': "<?php\nRoute::prefix('admin')->middleware('can:admin')->group(function () {\n    Route::post('/users/{id}/ban', [AdminController::class, 'ban']);\n});\n",
+    'routes/api.php': "<?php\nRoute::apiResource('tasks', TaskController::class);\n",
+  }, (res) => {
+    const eps = res._ctx._entryPoints;
+    const get = (p, m) => eps.find((e) => e.path === p && e.method === m);
+    assert.equal(get('/projects', 'POST').auth, true);
+    assert.equal(get('/admin/users/{id}/ban', 'POST').auth, true);
+    assert.equal(get('/admin/users/{id}/ban', 'POST').role, true);
+    assert.equal(get('/api/tasks/{id}', 'DELETE').auth, true); // the api group carries ApiAuthenticate
+    assert.equal(get('/login', 'POST').publicByDesign, true);
+    assert.deepEqual(byRule(res, 'auth/route-outlier').map((f) => `${f.file}:${f.line}`), ['routes/web.php:10']);
+  });
+});
+
+test('Rails: before_action through ApplicationController, skip_before_action and only/except', async () => {
+  await check({
+    'Gemfile': "gem 'rails'\ngem 'devise'\n",
+    'config/routes.rb': "Rails.application.routes.draw do\n  resources :posts do\n    member { post :publish }\n  end\nend\n",
+    'app/controllers/application_controller.rb': "class ApplicationController < ActionController::Base\n  before_action :authenticate_user!\nend\n",
+    'app/controllers/posts_controller.rb': "class PostsController < ApplicationController\n  skip_before_action :authenticate_user!, only: [:index, :publish]\n  def index\n    @posts = Post.all\n  end\n  def create\n    Post.create(post_params)\n  end\n  def update\n    @post.update(post_params)\n  end\n  def destroy\n    @post.destroy\n  end\n  def publish\n    Post.find(params[:id]).update(published: true)\n  end\n  private\n  def post_params\n    params.require(:post).permit(:title)\n  end\nend\n",
+  }, (res) => {
+    const eps = res._ctx._entryPoints.filter((e) => e.kind === 'rails-action');
+    assert.deepEqual(eps.map((e) => `${e.method} ${e.path} ${e.auth}`).sort(), ['DELETE /posts/:id true', 'GET /posts false', 'PATCH /posts/:id true', 'POST /posts true', 'POST /posts/publish false']);
+    assert.deepEqual(byRule(res, 'auth/route-outlier').map((f) => `${f.file}:${f.line}`), ['app/controllers/posts_controller.rb:15']);
+  });
+});
+
+test('Go: gin groups with middleware, chi closures and With, net/http method patterns', async () => {
+  await check({
+    'go.mod': 'module example.com/app\n\ngo 1.22\n\nrequire github.com/gin-gonic/gin v1.10.0\n',
+    'cmd/server/main.go': "package main\n\nfunc main() {\n\tr := gin.Default()\n\tr.POST(\"/login\", login)\n\tapi := r.Group(\"/api\", AuthRequired())\n\tapi.POST(\"/notes\", createNote)\n\tapi.PUT(\"/notes/:id\", updateNote)\n\tapi.DELETE(\"/notes/:id\", deleteNote)\n\tr.POST(\"/api/notes/:id/share\", shareNote)\n\tr.POST(\"/api/notes/:id/pin\", JWTMiddleware(), pinNote)\n}\n",
+    'internal/http/routes.go': "package http\n\nfunc Routes(r chi.Router) {\n\tr.Route(\"/admin\", func(r chi.Router) {\n\t\tr.Use(RequireAdmin)\n\t\tr.Post(\"/users/{id}/ban\", ban)\n\t})\n\tr.With(Authenticate).Delete(\"/files/{id}\", del)\n\thttp.HandleFunc(\"POST /webhooks/stripe\", stripeHook)\n}\n",
+  }, (res) => {
+    const eps = res._ctx._entryPoints.filter((e) => e.kind === 'go-route');
+    const get = (p, m) => eps.find((e) => e.path === p && e.method === m);
+    assert.equal(get('/api/notes/:id', 'DELETE').auth, true);
+    assert.equal(get('/api/notes/:id/pin', 'POST').auth, true);
+    assert.equal(get('/api/notes/:id/share', 'POST').auth, false);
+    assert.equal(get('/admin/users/{id}/ban', 'POST').role, true);
+    assert.equal(get('/files/{id}', 'DELETE').auth, true);
+    assert.equal(get('/webhooks/stripe', 'POST').publicByDesign, true);
+    assert.deepEqual(byRule(res, 'auth/route-outlier').map((f) => `${f.file}:${f.line}`), ['cmd/server/main.go:10']);
+  });
+});
+
+test('init --review writes a pull request review workflow that preflight itself scans clean', () => {
+  const dir = project({ 'package.json': JSON.stringify({ name: 'x' }) }, { git: true });
+  try {
+    assert.equal(cli(['init', dir, '--review']).status, 0);
+    const wf = readFileSync(join(dir, '.github/workflows/preflight-review.yml'), 'utf8');
+    assert.match(wf, /aijacob\/preflight\/review@/);
+    assert.match(wf, /anthropics\/claude-code-action@/);
+    assert.match(wf, /step: plan[\s\S]*step: merge[\s\S]*toCheck[\s\S]*fail-on: high/);
+    assert.match(wf, /head\.repo\.full_name == github\.repository/);
+    assert.match(wf, /persist-credentials: false/);
+    const r = JSON.parse(cli([dir, '--format', 'json', '--fail-on', 'none']).stdout);
+    assert.deepEqual(r.findings.filter((f) => f.ruleId.startsWith('ci/') && f.ruleId !== 'ci/unpinned-action'), []);
+    assert.ok(existsSync(join(dir, '..')));
+  } finally {
+    cleanup(dir);
+  }
+});
+
+test('review merge records a local proof on confirmed findings only', () => {
+  const dir = project(APP, { git: true });
+  try {
+    cli(['review', 'plan', dir]);
+    const base = join(dir, '.preflight/review');
+    const plan = JSON.parse(readFileSync(join(base, 'plan.json'), 'utf8'));
+    const u = plan.units[0];
+    const mk = (title) => ({ title, severity: 'high', class: 'access-control', file: u.files[0].path, line: 1, description: 'd', attack: 'a', fix: 'f' });
+    writeFileSync(join(base, 'findings', `${u.id}.json`), json({ unit: u.id, findings: [mk('One'), { ...mk('Two'), class: 'injection', line: 40 }] }));
+    cli(['review', 'merge', dir]);
+    const ids = JSON.parse(readFileSync(join(base, 'review.json'), 'utf8')).findings.map((f) => f.id);
+    mkdirSync(join(base, 'checks'), { recursive: true });
+    const proof = { how: 'request', command: "curl -X POST http://localhost:3000/api/x -H 'Cookie: <B session>'", result: '200 OK' };
+    writeFileSync(join(base, 'checks', 'a.json'), json([{ id: ids[0], verdict: 'confirmed', reason: 'r', proof }, { id: ids[1], verdict: 'rejected', reason: 'guarded', proof }]));
+    cli(['review', 'merge', dir]);
+    const rep = JSON.parse(readFileSync(join(base, 'review.json'), 'utf8'));
+    assert.equal(rep.counts.proven, 1);
+    assert.ok(rep.findings.find((f) => f.id === ids[0]).proof);
+    assert.ok(!rep.findings.find((f) => f.id === ids[1]).proof);
+    assert.match(readFileSync(join(base, 'REVIEW.md'), 'utf8'), /Proven on a local run/);
+  } finally {
+    cleanup(dir);
+  }
+});
+
+test('public forms with no bot check, and admin writes with no audit log', async () => {
+  const signup = "import { prisma } from '@/db';\nexport async function POST(req) {\n  const { email } = await req.json();\n  await prisma.lead.create({ data: { email } });\n  return Response.json({});\n}\n";
+  const admin = "import { auth } from '@/auth';\nexport async function POST(req) {\n  const s = await auth();\n  if (!s?.user.isAdmin) return new Response(null, { status: 403 });\n  await prisma.user.update({ where: { id: '1' }, data: { banned: true } });\n  return Response.json({});\n}\n";
+  await check({ ...NEXT, 'app/api/waitlist/route.ts': signup, 'app/api/admin/ban/route.ts': admin }, (res) => {
+    assert.deepEqual(byRule(res, 'auth/public-form-no-bot-check').map((f) => f.file), ['app/api/waitlist/route.ts']);
+    assert.deepEqual(byRule(res, 'ready/admin-actions-not-logged').map((f) => f.file), ['app/api/admin/ban/route.ts']);
+  });
+  // A Turnstile check anywhere and an audit table anywhere: nothing to report.
+  await check({
+    ...NEXT,
+    'app/api/waitlist/route.ts': signup.replace('const { email }', "await verifyTurnstile(req.headers.get('cf-turnstile-response'));\n  const { email }"),
+    'app/api/admin/ban/route.ts': admin.replace('return Response.json({});', "await prisma.auditLog.create({ data: { action: 'ban' } });\n  return Response.json({});"),
+  }, (res) => {
+    assert.equal(byRule(res, 'auth/public-form-no-bot-check').length, 0);
+    assert.equal(byRule(res, 'ready/admin-actions-not-logged').length, 0);
+  });
+});

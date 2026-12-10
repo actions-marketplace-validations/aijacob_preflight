@@ -1,0 +1,81 @@
+name: 'Preflight deep review'
+description: 'Plan or merge a preflight deep review (AI reviewers plus an independent second check) for a pull request.'
+author: 'Athul Iyju Jacob'
+branding:
+  icon: 'shield'
+  color: 'green'
+inputs:
+  step:
+    description: 'plan (split the changed files into review units) or merge (combine findings and checks into REVIEW.md and SARIF)'
+    required: true
+  path:
+    description: 'Project directory'
+    default: '.'
+  base:
+    description: 'plan: review only files changed since this branch (for example the pull request base branch). Empty reviews the riskiest units of the whole project'
+    default: ''
+  max-units:
+    description: 'plan: the most units to review in one run'
+    default: '8'
+  fail-on:
+    description: 'merge: fail the job when a confirmed finding is at or above this severity (critical, high, medium, low, none)'
+    default: 'high'
+  sarif:
+    description: 'merge: upload review.sarif to GitHub code scanning (needs security-events: write)'
+    default: 'true'
+outputs:
+  units:
+    description: 'plan: number of units planned (0 when nothing reviewable changed)'
+    value: ${{ steps.plan.outputs.units }}
+  confirmed:
+    description: 'merge: number of confirmed findings'
+    value: ${{ steps.merge.outputs.confirmed }}
+runs:
+  using: 'composite'
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+    - id: plan
+      if: ${{ inputs.step == 'plan' }}
+      shell: bash
+      env:
+        PF_PATH: ${{ inputs.path }}
+        PF_BASE: ${{ inputs.base }}
+        PF_MAX: ${{ inputs.max-units }}
+        PF_BIN: ${{ github.action_path }}/../skills/preflight/scripts/preflight.mjs
+      run: |
+        args=(review plan "$PF_PATH" --max-units "$PF_MAX" --no-color)
+        if [ -n "$PF_BASE" ]; then
+          git fetch --no-tags --depth=200 origin "$PF_BASE" >/dev/null 2>&1 || true
+          args+=(--since "origin/$PF_BASE")
+        fi
+        node "$PF_BIN" "${args[@]}"
+        units=$(node -e 'try{console.log(require(require("path").resolve(process.argv[1],".preflight/review/plan.json")).units.length)}catch{console.log(0)}' "$PF_PATH")
+        echo "units=$units" >> "$GITHUB_OUTPUT"
+    - id: merge
+      if: ${{ inputs.step == 'merge' }}
+      shell: bash
+      env:
+        PF_PATH: ${{ inputs.path }}
+        PF_FAIL_ON: ${{ inputs.fail-on }}
+        PF_BIN: ${{ github.action_path }}/../skills/preflight/scripts/preflight.mjs
+      run: |
+        set +e
+        node "$PF_BIN" review merge "$PF_PATH" --fail-on "$PF_FAIL_ON"
+        code=$?
+        echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+        node -e 'try{console.log("confirmed="+require(require("path").resolve(process.argv[1],".preflight/review/review.json")).counts.confirmed)}catch{console.log("confirmed=0")}' "$PF_PATH" >> "$GITHUB_OUTPUT"
+        if [ -f "$PF_PATH/.preflight/review/REVIEW.md" ]; then cat "$PF_PATH/.preflight/review/REVIEW.md" >> "$GITHUB_STEP_SUMMARY"; fi
+        exit 0
+    - if: ${{ inputs.step == 'merge' && inputs.sarif == 'true' && always() }}
+      uses: github/codeql-action/upload-sarif@v4
+      continue-on-error: true
+      with:
+        sarif_file: ${{ inputs.path }}/.preflight/review/review.sarif
+        category: preflight-review
+    - if: ${{ inputs.step == 'merge' && steps.merge.outputs.exit_code != '0' }}
+      shell: bash
+      run: |
+        echo "The deep review confirmed findings at or above the fail-on threshold. See the job summary."
+        exit 1

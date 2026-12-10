@@ -1,6 +1,6 @@
 # preflight rules
 
-212 rules across 14 areas. Generated from the rule registry; do not edit by hand.
+214 rules across 14 areas. Generated from the rule registry; do not edit by hand.
 
 ## Secrets
 
@@ -830,6 +830,14 @@ This POST/PUT/PATCH/DELETE handler is reachable by anyone and has neither an aut
 
 **Fix:** If it is meant to be public (contact form, waitlist), add rate limiting (e.g. @upstash/ratelimit by IP), input validation (zod) and a bot check (Turnstile). Otherwise require auth.
 
+### auth/public-form-no-bot-check
+
+**Public forms with no bot check** · default severity: low · confidence: low · CWE-799
+
+Sign-up, contact and waitlist endpoints are open to anyone, and nothing in the project checks for bots (no CAPTCHA, Turnstile, hCaptcha, BotID or similar). Scripts can create fake accounts, flood your inbox and spend your email credits.
+
+**Fix:** Add a bot check to public forms (Cloudflare Turnstile, hCaptcha, reCAPTCHA, Vercel BotID, Arcjet) and verify the token on the server before doing any work. Keep rate limiting by IP as well.
+
 ### auth/python-route-unprotected
 
 **Python endpoint writes data without an auth dependency** · default severity: medium · confidence: low · CWE-306
@@ -1511,6 +1519,14 @@ This kind of file holds credentials, keys or private data and should never be in
 **Fix:** Remove it from git (`git rm --cached <file>`), add it to .gitignore, rotate any credential it contains, and purge it from history (git filter-repo) if the repo was ever shared.
 
 ## Ship readiness
+
+### ready/admin-actions-not-logged
+
+**Admin actions are not logged** · default severity: low · confidence: low · CWE-778
+
+Admin endpoints change data, but the project keeps no audit log. If an admin account is stolen or misused, there is no record of who changed what and when.
+
+**Fix:** Write an audit log entry for every admin action (who, what, which record, when, from which IP) to a table admins cannot edit, e.g. an `audit_log` table, Laravel activitylog, django-simple-history or PaperTrail.
 
 ### ready/auth-failures-not-logged
 

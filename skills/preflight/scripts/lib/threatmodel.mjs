@@ -3,6 +3,7 @@
 // Everything the code cannot tell (what the product is for, who should see what) is left as a TODO for a person.
 import { view } from './context.mjs';
 import { entryPoints, isMutating } from './surface.mjs';
+import { laravelModels, railsModels } from './surface-frameworks.mjs';
 import { parseEnv } from './rules/exposure.mjs';
 import { isEnvTemplate } from './walk.mjs';
 import { SEVERITY_RANK } from './util.mjs';
@@ -38,6 +39,8 @@ function dataModels(ctx) {
       }
     }
   }
+  laravelModels(ctx, add);
+  railsModels(ctx, add);
   return [...models.values()];
 }
 
@@ -105,6 +108,9 @@ function authProvider(ctx) {
   if (d('django')) return 'Django auth';
   if (d('jsonwebtoken') || d('jose') || d('pyjwt') || d('python-jose')) return 'custom JWTs';
   if (d('fastapi') && entryPoints(ctx).some((e) => e.kind === 'python-route' && e.auth)) return 'FastAPI dependencies (OAuth2 bearer tokens)';
+  if (ctx.files.some((f) => f.base === 'composer.json' && /laravel\/framework/.test(view(f)?.raw || ''))) return /laravel\/sanctum/.test(ctx.files.filter((f) => f.base === 'composer.json').map((f) => view(f)?.raw || '').join('')) ? 'Laravel auth (sessions, Sanctum tokens)' : 'Laravel auth (sessions)';
+  if (ctx.files.some((f) => f.base === 'Gemfile' && /devise/.test(view(f)?.raw || ''))) return 'Devise (Rails)';
+  if (ctx.files.some((f) => f.base === 'Gemfile' && /\brails\b/.test(view(f)?.raw || ''))) return 'Rails sessions';
   return null;
 }
 

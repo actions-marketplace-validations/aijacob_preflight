@@ -11,6 +11,7 @@
     "hooks/",
     ".claude-plugin/",
     "action.yml",
+    "review/",
     "README.md",
     "LICENSE"
   ],

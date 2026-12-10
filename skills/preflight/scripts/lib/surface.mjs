@@ -3,6 +3,7 @@
 import { posix } from 'node:path';
 import { view } from './context.mjs';
 import { matches } from './rules/registry.mjs';
+import { djangoEntries, laravelEntries, railsEntries, goEntries } from './surface-frameworks.mjs';
 import {
   AUTH_SIGNAL, RATE_LIMIT_SIGNAL, DB_WRITE, SKIP_ROUTE, AUTH_ENDPOINT, routeUrl, middlewareProtects, authHelpers,
   isWebhookRoute, routeHandlerCode, exportedMethods, supabaseVerifyJwtDisabled,
@@ -24,7 +25,7 @@ const PUBLIC_WORDS = new Set(['public', 'unauthenticated', 'unauthed', 'anonymou
   'logout', 'signout', 'authentication', 'authenticate', 'verify', 'verification', 'confirm', 'confirmation', 'callback', 'callbacks', 'oauth', 'oidc', 'saml', 'sso', 'webhook', 'webhooks',
   'hook', 'hooks', 'health', 'healthz', 'ping', 'status', 'share', 'shared', 'embed', 'preview', 'invite', 'invites', 'invitation', 'otp', 'magic', 'forgot', 'reset', 'recover',
   'recovery', 'resend', 'waitlist', 'contact', 'feedback', 'newsletter', 'track', 'tracking', 'pixel', 'beacon', 'telemetry', 'analytics', 'og', 'sitemap', 'robots', 'feed', 'rss',
-  'captcha', 'turnstile', 'cron', 'slack', 'discord', 'github', 'gitlab', 'unsplash', 'stripe', 'twilio', 'sendgrid', 'zapier', 'shopify', 'paddle', 'lemonsqueezy', 'csp', 'report']);
+  'captcha', 'turnstile', 'cron', 'mfa', 'totp', '2fa', 'twofactor', 'webauthn', 'carddav', 'caldav', 'slack', 'discord', 'github', 'gitlab', 'unsplash', 'stripe', 'twilio', 'sendgrid', 'zapier', 'shopify', 'paddle', 'lemonsqueezy', 'csp', 'report']);
 export function publicByName(text) {
   const words = String(text).replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
   return words.some((w) => PUBLIC_WORDS.has(w));
@@ -278,6 +279,13 @@ export function entryPoints(ctx) {
         nestEntries(ctx, f, out);
       } else if (f.lang === 'py') {
         pythonEntries(ctx, f, out);
+        djangoEntries(ctx, f, out);
+      } else if (f.lang === 'php') {
+        laravelEntries(ctx, f, out);
+      } else if (f.ext === '.rb') {
+        railsEntries(ctx, f, out);
+      } else if (f.ext === '.go') {
+        goEntries(ctx, f, out);
       }
     } catch {
       /* one unreadable file never stops the inventory */
@@ -292,7 +300,8 @@ export function isMutating(e) {
 }
 
 export function groupLabel(e) {
-  if (e.group.startsWith('express::') || e.group.startsWith('py::') || e.group.startsWith('trpc::') || e.group.startsWith('nest::') || e.group.startsWith('action::')) return `\`${e.file.path}\``;
+  if (/^(?:express|py|trpc|nest|action|laravel|rails|go)::/.test(e.group)) return `\`${e.file.path}\``;
+  if (e.group.startsWith('django::')) return `\`${e.group.slice(8)}\``;
   const seg = e.group.split('::')[1];
   return seg === '/' ? 'the API root' : `\`/${seg}\``;
 }

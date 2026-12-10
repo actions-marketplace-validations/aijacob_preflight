@@ -21,7 +21,7 @@ One command finds the leaked keys, open databases and unprotected endpoints that
 $ npx github:aijacob/preflight
 
  preflight 1.2.0  ·  my-saas
- Next.js 15.1.2 · Supabase · Stripe · OpenAI  ·  27 files  ·  0.1s  ·  212 rules
+ Next.js 15.1.2 · Supabase · Stripe · OpenAI  ·  27 files  ·  0.1s  ·  214 rules
 
   CRITICAL   Supabase table without Row Level Security  database/rls-disabled
    supabase/migrations/20250101000000_init.sql:1
@@ -159,7 +159,7 @@ The skill pairs this with a [verify playbook](skills/preflight/references/verify
 
 ## What it checks
 
-212 rules across 14 areas, tuned against real open-source apps to keep noise low.
+214 rules across 14 areas, tuned against real open-source apps to keep noise low.
 
 | Area | Examples |
 |---|---|
@@ -192,11 +192,14 @@ npx github:aijacob/preflight review merge .                        # validate, d
 npx github:aijacob/preflight review status .                       # what is reviewed, pending, or changed since
 ```
 
-- **Threat model draft.** Who can call the app (visitors, users, admins, webhook senders, cron, the AI model), what is worth stealing (tables with their owner columns, secrets by name, money, AI spend), the rules that must hold, and a table of every entry point with its auth status: Next.js routes, Server Actions, API routes, Express, NestJS, tRPC, FastAPI and Flask.
+- **Threat model draft.** Who can call the app (visitors, users, admins, webhook senders, cron, the AI model), what is worth stealing (tables with their owner columns, secrets by name, money, AI spend), the rules that must hold, and a table of every entry point with its auth status: Next.js routes, Server Actions, API routes, Express, NestJS, tRPC, FastAPI, Flask, Django and Django REST framework, Laravel, Rails, and Go (gin, echo, fiber, chi, net/http).
 - **Review units.** The code is split into small units, riskiest first (entry points, auth, payments, AI, data access, files with scanner findings), each with a self-contained brief: files, entry points, known findings, attack classes to focus on, reviewing rules and the exact output format.
 - **Independent second check.** Every finding gets a stable id; a separate agent that never saw the review confirms it, rejects it with the control that stops it, or names the one fact that would make it real. Only confirmed findings are reported as findings.
 - **Cross-unit passes.** Entry-point comparison, session and token lifecycle, tenant isolation, chains of small issues and variants of every confirmed bug, described in [references/deep-review.md](skills/preflight/references/deep-review.md).
+- **Proof on a local run.** For critical and high findings, the skill can prove the attack with one request against your local app and two test accounts (never production), and `REVIEW.md` marks the finding as proven.
+- **Framework-aware.** Reviewers get a [framework defaults guide](skills/preflight/references/framework-defaults.md): what Next.js, Express, NestJS, Django, DRF, Laravel, Rails, Go, Supabase and Firebase protect on their own, and the switches that turn it off.
 - **Incremental.** A ledger records the hash of every reviewed file, so `review plan --stale-only` (or `--since origin/main`) re-reviews only what changed.
+- **On every pull request.** `preflight init --review` adds a workflow that plans a review of the files the pull request changes, runs reviewer and checker passes with [Claude Code GitHub Actions](https://github.com/anthropics/claude-code-action), puts `REVIEW.md` in the job summary, uploads SARIF to code scanning and fails on confirmed high findings. Add an `ANTHROPIC_API_KEY` repository secret.
 
 With the Claude skill, ask for **"a deep security review"**: Claude drafts the threat model with you, agrees how many reviewer agents to run, then runs the whole loop and fixes what is confirmed.
 

@@ -20,8 +20,8 @@ One command finds the leaked keys, open databases and unprotected endpoints that
 ```text
 $ npx github:aijacob/preflight
 
- preflight 1.1.3  ·  my-saas
- Next.js 15.1.2 · Supabase · Stripe · OpenAI  ·  27 files  ·  0.1s  ·  205 rules
+ preflight 1.2.0  ·  my-saas
+ Next.js 15.1.2 · Supabase · Stripe · OpenAI  ·  27 files  ·  0.1s  ·  212 rules
 
   CRITICAL   Supabase table without Row Level Security  database/rls-disabled
    supabase/migrations/20250101000000_init.sql:1
@@ -131,7 +131,7 @@ Every scan grades your app on the checklist below. Each item gets a verdict: pas
 | 18 | Upload limits | Only the types you allow (e.g. JPG/PNG, max 5 MB); invoice.php is rejected |
 | 19 | Verify prices | Prices come from your database or the payment provider, never the browser |
 | 20 | Debug mode off | A generic error page in production, no stack traces or source maps |
-| 21 | Update dependencies | No known vulnerabilities (npm audit: 0), nothing deprecated or far behind |
+| 21 | Update dependencies | No known vulnerabilities (OSV.dev / npm audit: 0), nothing deprecated or far behind |
 | 22 | Remove unused packages | Nothing installed that the code never imports |
 | 23 | Exposed files | `/.env`, `/.git/config`, `/backup.sql` and `.map` files never served |
 | 24 | Scan Git history | Every past commit checked for secrets |
@@ -159,19 +159,19 @@ The skill pairs this with a [verify playbook](skills/preflight/references/verify
 
 ## What it checks
 
-205 rules across 14 areas, tuned against real open-source apps to keep noise low.
+212 rules across 14 areas, tuned against real open-source apps to keep noise low.
 
 | Area | Examples |
 |---|---|
 | **Secrets** (60 providers) | Stripe, OpenAI, Anthropic, AWS, GitHub, Supabase `service_role` and `sb_secret_`, SendGrid, Slack, Twilio, database URLs with passwords, private keys, hardcoded fallbacks like `process.env.JWT_SECRET \|\| "dev"` |
 | **Client exposure** | Secrets in `NEXT_PUBLIC_` / `VITE_` / `EXPO_PUBLIC_` vars, `process.env` inlined into bundles, admin clients imported by client components, committed or un-ignored `.env` files, env files, dumps, backups and keys inside `public/` or `static/` |
 | **Database access** | Supabase tables without RLS, policies that are `true` or never check the user, "any logged-in user" policies, `user_metadata` in policies, SECURITY DEFINER RPCs, views that bypass RLS, public buckets, Firebase test mode and open rules |
-| **Auth & access control** | Mutating routes and Server Actions with no auth, `userId`/`role` taken from the request body, mass assignment, IDOR, unprotected admin areas, `jwt.decode` for auth, `alg: none`, weak/hardcoded signing secrets, plaintext passwords and weak hashes, sign-ups with no password policy, logins with no lockout, reset links that never expire or work twice, cookies without HttpOnly/Secure/SameSite, missing or disabled CSRF protection, `Math.random()` tokens, `getSession()` trusted on the server |
+| **Auth & access control** | Mutating routes and Server Actions with no auth, `userId`/`role` taken from the request body, mass assignment, IDOR, unprotected admin areas, `jwt.decode` for auth, `alg: none`, weak/hardcoded signing secrets, plaintext passwords and weak hashes, sign-ups with no password policy, logins with no lockout, reset links that never expire or work twice, cookies without HttpOnly/Secure/SameSite, missing or disabled CSRF protection, `Math.random()` tokens, `getSession()` trusted on the server, JWTs that never expire, sessions kept across login, and **peer outliers**: the one route that skips the auth or admin-role check its sibling routes all make |
 | **Payments & webhooks** | Stripe webhooks without `constructEvent`, signature checked against re-serialized JSON, unverified Clerk/Svix/GitHub/Shopify webhooks, prices taken from the client, fulfilment on the success page |
-| **AI cost & abuse** | API keys in the browser, AI endpoints with no auth or rate limit (denial of wallet), client-chosen models, user input in system prompts, LLM features with shell access |
+| **AI cost & abuse** | API keys in the browser, AI endpoints with no auth or rate limit (denial of wallet), client-chosen models, user input in system prompts, model output run as code, raw HTML or SQL, MCP tools that build shell commands from their arguments |
 | **Injection** | SQL/NoSQL injection, command injection, SSRF, path traversal, `eval`, XSS (`dangerouslySetInnerHTML`, `v-html`, `innerHTML`), open redirects, unsafe deserialization, prototype pollution. JS/TS, Python and PHP |
-| **Web hardening** | HTTPS not enforced, CORS `*` with credentials, missing CSP/HSTS/clickjacking protection, request data saved without server-side validation, uploads with no type or size checks, public source maps, debug mode and dev error pages, disabled TLS verification, open image proxies, Server Actions accepting any origin |
-| **Supply chain** | Vulnerable Next.js versions (including CVE-2025-29927 and React2Shell CVE-2025-55182, through the November 2026 release), vulnerable `react-server-dom-*` and `sharp`, live `npm/pnpm/yarn audit`, packages that do not exist on the registry (AI hallucinations), typosquats, deprecated and far-outdated packages, unused dependencies, unpinned versions, missing lockfiles |
+| **Web hardening** | HTTPS not enforced, CORS `*` with credentials, missing CSP/HSTS/clickjacking protection, request data saved without server-side validation, uploads with no type or size checks, public source maps, debug mode and dev error pages, disabled TLS verification, open image proxies, Server Actions accepting any origin, page sizes taken from the request with no maximum |
+| **Supply chain** | Vulnerable Next.js versions (including CVE-2025-29927 and React2Shell CVE-2025-55182, through the November 2026 release), vulnerable `react-server-dom-*` and `sharp`, live [OSV.dev](https://osv.dev) lookups for every lockfile (npm, pnpm, yarn, bun, PyPI, Go, crates.io, RubyGems, Packagist) with a note on whether your code actually imports each vulnerable package, packages that do not exist on the registry (AI hallucinations), typosquats, deprecated and far-outdated packages, unused dependencies, unpinned versions, missing lockfiles |
 | **Infrastructure** | Secrets baked into Docker images, `.env` copied into images, root containers, databases published on `0.0.0.0`, default passwords in compose files |
 | **CI/CD** | `pull_request_target` pwn requests, `${{ github.event.* }}` script injection, unpinned third-party actions, `write-all` tokens, secrets echoed to logs |
 | **Repository hygiene** | Committed SSH keys, keystores, Terraform state, `.npmrc` tokens, database dumps, and secrets buried in git history |
@@ -179,6 +179,26 @@ The skill pairs this with a [verify playbook](skills/preflight/references/verify
 | **Live site** (`probe`) | Missing headers, secrets in production JavaScript, public source maps, exposed `/.env` and `/.git/`, Supabase tables readable with your anon key, world-readable Firebase |
 
 Full catalog: [docs/rules.md](docs/rules.md), or `preflight rules` and `preflight explain <rule-id>`.
+
+## Threat model and deep review
+
+Patterns catch the common mistakes. The bugs that sink companies are often logic: the one route that forgot an ownership check, a refund that can be issued twice. preflight 1.2 adds the plumbing for an AI-driven review on top of the scanner.
+
+```bash
+npx github:aijacob/preflight threat-model . -o THREAT-MODEL.md   # principals, assets, rules, every entry point
+npx github:aijacob/preflight review plan . --max-units 20          # riskiest code first, one brief per unit
+# ...one read-only reviewer agent per unit writes .preflight/review/findings/<unit>.json...
+npx github:aijacob/preflight review merge .                        # validate, de-duplicate, REVIEW.md + SARIF
+npx github:aijacob/preflight review status .                       # what is reviewed, pending, or changed since
+```
+
+- **Threat model draft.** Who can call the app (visitors, users, admins, webhook senders, cron, the AI model), what is worth stealing (tables with their owner columns, secrets by name, money, AI spend), the rules that must hold, and a table of every entry point with its auth status: Next.js routes, Server Actions, API routes, Express, NestJS, tRPC, FastAPI and Flask.
+- **Review units.** The code is split into small units, riskiest first (entry points, auth, payments, AI, data access, files with scanner findings), each with a self-contained brief: files, entry points, known findings, attack classes to focus on, reviewing rules and the exact output format.
+- **Independent second check.** Every finding gets a stable id; a separate agent that never saw the review confirms it, rejects it with the control that stops it, or names the one fact that would make it real. Only confirmed findings are reported as findings.
+- **Cross-unit passes.** Entry-point comparison, session and token lifecycle, tenant isolation, chains of small issues and variants of every confirmed bug, described in [references/deep-review.md](skills/preflight/references/deep-review.md).
+- **Incremental.** A ledger records the hash of every reviewed file, so `review plan --stale-only` (or `--since origin/main`) re-reviews only what changed.
+
+With the Claude skill, ask for **"a deep security review"**: Claude drafts the threat model with you, agrees how many reviewer agents to run, then runs the whole loop and fixes what is confirmed.
 
 ## Fort Knox mode
 
@@ -189,7 +209,7 @@ npx github:aijacob/preflight --fort-knox --html report.html --badge preflight-ba
 Everything above, plus:
 
 - **Full git history scan.** A key you deleted last month is still in every clone.
-- **Live dependency audit** with your package manager's audit command.
+- **Live dependency audit** against OSV.dev for every lockfile in the repo, falling back to your package manager's audit when OSV cannot be reached. A vulnerable package your code imports keeps its severity; one only pulled in by other packages, or only used in development, is ranked lower and says so.
 - **Registry verification**: every dependency must exist on npm/PyPI and not be days old, which catches AI-hallucinated package names before an attacker registers them. It also flags deprecated packages and ones two or more major versions behind.
 - Fails on **medium** and above.
 
@@ -231,7 +251,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: aijacob/preflight@v1.1.3   # `preflight init --ci` pins the release's commit SHA for you
+      - uses: aijacob/preflight@v1.2.0   # `preflight init --ci` pins the release's commit SHA for you
         with:
           fail-on: high        # critical | high | medium | low | none
           # fort-knox: 'true'
@@ -248,7 +268,7 @@ npx github:aijacob/preflight init --hook
 ```yaml
 repos:
   - repo: https://github.com/aijacob/preflight
-    rev: v1.1.3
+    rev: v1.2.0
     hooks:
       - id: preflight
 ```
@@ -301,6 +321,8 @@ Suppressed and baselined findings are counted in every report, so nothing disapp
 | `--md file` | Markdown (PR comments, job summaries) |
 | `--html file` | Single-file HTML report to share with your team or client |
 | `--badge file.svg` | Score badge |
+| `threat-model -o THREAT-MODEL.md` | Threat model draft (`--format json` for the entry-point inventory) |
+| `review merge` | `REVIEW.md`, `review.json` and `review.sarif` from a deep review |
 | `--quiet` | One-line summary |
 
 Exit codes: `0` passed, `1` findings at or above `--fail-on` (default `high`), `2` usage or runtime error.
@@ -309,7 +331,7 @@ Exit codes: `0` passed, `1` findings at or above `--fail-on` (default `high`), `
 
 ## Privacy and safety
 
-- Runs locally. No telemetry. Network only for `--deps`, `--verify-deps`, `--fort-knox` and `probe`.
+- Runs locally. No telemetry. Network only for `--deps` (package names and versions are sent to OSV.dev), `--verify-deps`, `--fort-knox` and `probe`.
 - Secrets are masked in every output format (terminal, JSON, SARIF, Markdown, HTML). Tests assert that no raw secret ever appears in a report.
 - The scanner never modifies your code unless you pass `--fix`, and even then only the files listed above.
 - `probe --owner` is read-only and limited to one row per table. Only use it on systems you own or are authorized to test.
@@ -320,7 +342,7 @@ Exit codes: `0` passed, `1` findings at or above `--fail-on` (default `high`), `
 
 preflight is pattern-based static analysis with light data-flow tracking, plus optional live checks. Every finding has a **confidence** (high, medium, low) and low-confidence findings weigh less in the score. Provider secret patterns are prefix-anchored and checked for entropy and placeholders, and every test run generates 1,500 random fake keys to make sure none slip through. Rules were tuned against 31 real open-source projects built with Next.js, Remix, Supabase, Firebase, Express, NestJS, Koa, FastAPI, Django and Laravel (cal.com, Supabase, Ghost, Medusa, Twenty, Outline, Immich, NetBox, Saleor and more), with every critical and high finding checked by hand.
 
-It is not a penetration test. It catches the common, high-impact mistakes fast; business-logic flaws and complex authorization still need human review. The Fort Knox checklist covers what to look at, and for apps handling money or health data, a professional review is worth it.
+It is not a penetration test. It catches the common, high-impact mistakes fast; business-logic flaws and complex authorization need review by people or agents, which is what the deep review and the Fort Knox checklist are for. For apps handling money or health data, a professional review is worth it too.
 
 The offline advisory data for Next.js is a snapshot (reviewed 2026-12-08). Next.js publishes scheduled monthly security releases, so use `--deps` (or `--fort-knox`) for live vulnerability data.
 

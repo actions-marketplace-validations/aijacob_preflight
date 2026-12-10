@@ -25,6 +25,10 @@ USAGE
   preflight explain <rule-id>           Explain one rule and how to fix it
   preflight init [--ci] [--hook]        Add a config file, a GitHub Action and/or a git pre-commit hook
   preflight demo                        Scan a deliberately broken sample app
+  preflight threat-model [path] [-o THREAT-MODEL.md]   Draft a threat model: principals, assets, every entry point
+  preflight review plan [path]          Split the code into review units for AI reviewers (riskiest first)
+  preflight review merge [path]         Combine reviewer findings and second checks into REVIEW.md + SARIF
+  preflight review status [path]        What is reviewed, pending, or changed since its last review
 
 SCAN OPTIONS
   --fort-knox               Everything: git history, live npm audit, registry checks; fails on medium
@@ -48,6 +52,16 @@ SCAN OPTIONS
   --no-checklist            Hide the 27-point checklist in the terminal output
   --all                     Show every location (default: 5 per rule)
   --no-color, --quiet, --version, --help
+
+REVIEW OPTIONS
+  --unit-size <n>           Files per review unit (default 12)
+  --max-units <n>           Plan at most n units, riskiest first (default 40, 0 = all)
+  --stale-only              Only files new or changed since their last review (from the ledger)
+  --since <ref>             Only files changed since a git ref
+  --include-tests           Also review tests, scripts and examples
+  --review-dir <dir>        Where plans and findings live (default .preflight/review)
+  --check-from <severity>   merge: list unchecked findings at or above this for second checks (default medium)
+  --fail-on <severity>      merge: exit 1 when a confirmed finding is at or above this
 
 PROBE OPTIONS
   --owner                   You own the site / are authorized: also test exposed files and
@@ -108,6 +122,14 @@ function parseArgs(argv) {
       case '--collections': opts.collections = val().split(',').map((s) => s.trim()).filter(Boolean); break;
       case '--ci': opts.ci = true; break;
       case '--hook': opts.hook = true; break;
+      case '--unit-size': opts.unitSize = parseInt(val(), 10); break;
+      case '--max-units': opts.maxUnits = parseInt(val(), 10); break;
+      case '--stale-only': opts.staleOnly = true; break;
+      case '--since': opts.since = val(); break;
+      case '--include-tests': opts.includeTests = true; break;
+      case '--review-dir': opts.reviewDir = val(); break;
+      case '--check-from': opts.checkFrom = val(); break;
+      case '--force': opts.force = true; break;
       default:
         if (a.startsWith('-')) throw usage(`Unknown option ${a}`);
         opts.positional.push(a);
@@ -116,6 +138,8 @@ function parseArgs(argv) {
   if (opts.failOn && ![...SEVERITIES, 'none'].includes(opts.failOn)) throw usage(`--fail-on must be one of ${[...SEVERITIES, 'none'].join(', ')}`);
   if (opts.minSeverity && !SEVERITIES.includes(opts.minSeverity)) throw usage(`--min-severity must be one of ${SEVERITIES.join(', ')}`);
   if (opts.format && !['pretty', 'json', 'md', 'markdown', 'sarif', 'html'].includes(opts.format)) throw usage('--format must be pretty, json, md, sarif or html');
+  for (const k of ['unitSize', 'maxUnits']) if (opts[k] !== undefined && !(Number.isInteger(opts[k]) && opts[k] >= 0)) throw usage(`--${k === 'unitSize' ? 'unit-size' : 'max-units'} must be a whole number`);
+  if (opts.checkFrom && !SEVERITIES.includes(opts.checkFrom)) throw usage(`--check-from must be one of ${SEVERITIES.join(', ')}`);
   return opts;
 }
 
@@ -329,6 +353,72 @@ function cmdInit(opts) {
   return 0;
 }
 
+function projectPath(opts, index) {
+  const path = opts.positional[index] || '.';
+  if (!existsSync(path)) throw usage(`Path not found: ${path}`);
+  if (!statSync(path).isDirectory()) throw usage(`${path} is a file. Pass the project folder (for example \`preflight threat-model .\`).`);
+  return path;
+}
+
+async function cmdThreatModel(opts) {
+  const path = projectPath(opts, 1);
+  const { buildThreatModel } = await import('./lib/threatmodel.mjs');
+  const result = await runScan(path, { ...opts, deps: false, history: false, verifyDeps: false, fortKnox: false });
+  const { md, json: data } = buildThreatModel(result, VERSION);
+  const text = opts.format === 'json' ? JSON.stringify(data, null, 2) + '\n' : md;
+  if (opts.output) {
+    if (existsSync(opts.output) && !opts.force) throw usage(`${opts.output} already exists. It may hold edits you made; pass --force to replace it, or choose another --output.`);
+    writeReport(opts.output, text);
+    if (!opts.quiet) process.stderr.write(`preflight: wrote a threat model draft to ${opts.output} (${data.surfaces.length} entry points). Fill in the TODO lines.\n`);
+  } else process.stdout.write(text);
+  return 0;
+}
+
+async function cmdReview(opts) {
+  const sub = opts.positional[1];
+  if (!['plan', 'merge', 'status'].includes(sub)) throw usage('Usage: preflight review plan|merge|status [path]');
+  const path = projectPath(opts, 2);
+  const review = await import('./lib/review.mjs');
+  if (sub === 'merge') {
+    const { report, paths } = review.mergeReview(resolve(path), { dir: opts.reviewDir, checkFrom: opts.checkFrom });
+    if (opts.format === 'json') process.stdout.write(JSON.stringify(report, null, 2) + '\n');
+    else {
+      const c = report.counts;
+      const cov = report.coverage;
+      process.stdout.write(`preflight review: ${c.confirmed} confirmed, ${c.needsValidation} need validation, ${c.unchecked} not yet checked, ${c.rejected} rejected. Units ${cov.unitsDone}/${cov.unitsPlanned} done.\n`);
+      if (report.toCheck.length) process.stdout.write(`  ${report.toCheck.length} finding(s) still need an independent second check: ${report.toCheck.slice(0, 8).join(', ')}${report.toCheck.length > 8 ? ', ...' : ''}\n`);
+      if (cov.pending.length) process.stdout.write(`  Units not reviewed yet: ${cov.pending.slice(0, 12).join(', ')}${cov.pending.length > 12 ? ', ...' : ''}\n`);
+      if (report.errors.length) process.stdout.write(`  ${report.errors.length} problem(s) in reviewer output (see REVIEW.md):\n${report.errors.slice(0, 5).map((e) => `    - ${e}`).join('\n')}\n`);
+      process.stdout.write(`  Wrote ${paths.md}, ${paths.json} and ${paths.sarif}\n`);
+    }
+    const fail = opts.failOn && opts.failOn !== 'none' ? report.findings.some((f) => f.status === 'confirmed' && SEVERITIES.indexOf(f.severity) <= SEVERITIES.indexOf(opts.failOn)) : false;
+    return fail ? 1 : 0;
+  }
+  const result = await runScan(path, { ...opts, deps: false, history: false, verifyDeps: false, fortKnox: false });
+  if (sub === 'status') {
+    const s = review.reviewStatus(result, { dir: opts.reviewDir, includeTests: opts.includeTests });
+    if (opts.format === 'json') process.stdout.write(JSON.stringify({ ...s, paths: undefined }, null, 2) + '\n');
+    else {
+      process.stdout.write(s.plan ? `preflight review: ${s.unitsDone}/${s.unitsPlanned} planned units done.${s.pending.length ? ` Pending: ${s.pending.slice(0, 12).join(', ')}${s.pending.length > 12 ? ', ...' : ''}.` : ''}\n` : 'preflight review: no plan yet. Run `preflight review plan`.\n');
+      process.stdout.write(`  ${s.reviewed} of ${s.reviewable} reviewable files are reviewed and unchanged; ${s.stale.length} changed since their review; ${s.never} never reviewed.\n`);
+      if (s.stale.length) process.stdout.write(`  Changed since review: ${s.stale.slice(0, 8).join(', ')}${s.stale.length > 8 ? ', ...' : ''}\n  Re-review them with \`preflight review plan --stale-only\`.\n`);
+    }
+    return 0;
+  }
+  const { plan, paths, notes } = review.planReview(result, { unitSize: opts.unitSize, maxUnits: opts.maxUnits, staleOnly: opts.staleOnly, since: opts.since, includeTests: opts.includeTests, dir: opts.reviewDir });
+  if (opts.format === 'json') process.stdout.write(JSON.stringify(plan, null, 2) + '\n');
+  else {
+    const files = plan.units.reduce((n, u) => n + u.files.length, 0);
+    process.stdout.write(`preflight review: planned ${plan.units.length} unit(s) covering ${files} of ${plan.totalReviewable} reviewable files (riskiest first).\n`);
+    for (const u of plan.units.slice(0, 10)) process.stdout.write(`  ${u.id}  ${String(u.files.length).padStart(2)} files  ${u.dir}  [${u.focus.join(', ')}]\n`);
+    if (plan.units.length > 10) process.stdout.write(`  ... ${plan.units.length - 10} more\n`);
+    for (const n of notes) process.stdout.write(`  ${n}\n`);
+    process.stdout.write(`  Briefs: ${paths.units}/U001.md ...  Reviewers write to ${paths.findings}/<unit>.json, then run \`preflight review merge\`.\n`);
+    process.stdout.write(`  One reviewer agent per unit (${plan.units.length}), plus one second check per finding: confirm the cost with the person before starting many agents.\n`);
+  }
+  return 0;
+}
+
 async function cmdDemo(opts) {
   const { writeVulnerableApp } = await import('./lib/demo.mjs');
   const dir = mkdtempSync(join(tmpdir(), 'preflight-demo-'));
@@ -362,6 +452,8 @@ async function main() {
     if (cmd === 'explain') return cmdExplain(opts);
     if (cmd === 'init') return cmdInit(opts);
     if (cmd === 'demo') return await cmdDemo(opts);
+    if (cmd === 'threat-model') return await cmdThreatModel(opts);
+    if (cmd === 'review') return await cmdReview(opts);
     if (cmd === 'scan') opts.positional.shift();
     return await cmdScan(opts);
   } catch (e) {

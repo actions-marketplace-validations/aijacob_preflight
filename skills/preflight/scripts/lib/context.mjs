@@ -76,7 +76,13 @@ export function buildContext(root, files, gitState, options) {
         if (m && !line.trim().startsWith('-')) addPy(m[1], f);
       }
     } else if (f.base === 'pyproject.toml') {
-      for (const arr of txt.matchAll(/^\s*(?:dependencies|requires)\s*=\s*\[([\s\S]*?)\]/gm)) {
+      // `dependencies = [ ... ]` across lines (entries may hold extras like "fastapi[standard]>=0.1", so the list ends
+      // at a `]` on its own line), or on one line.
+      for (const arr of txt.matchAll(/^\s*(?:dependencies|requires|dev-dependencies|[\w-]+)\s*=\s*\[\s*\n([\s\S]*?)^\s*\]/gm)) {
+        if (!/^\s*(?:dependencies|requires|dev-dependencies)\s*=/.test(arr[0]) && !/\[(?:project\.optional-dependencies|dependency-groups|tool\.uv)\][^[]*$/.test(txt.slice(0, arr.index))) continue;
+        for (const m of arr[1].matchAll(/^\s*["']([A-Za-z0-9][A-Za-z0-9._-]*)/gm)) addPy(m[1], f);
+      }
+      for (const arr of txt.matchAll(/^\s*(?:dependencies|requires)\s*=\s*\[([^\n]*)\]\s*$/gm)) {
         for (const m of arr[1].matchAll(/["']([A-Za-z0-9][A-Za-z0-9._-]*)/g)) addPy(m[1], f);
       }
       for (const sec of txt.matchAll(/^\[tool\.poetry\.(?:dev-)?dependencies\]\s*\n([\s\S]*?)(?=^\[|$(?![\s\S]))/gm)) {

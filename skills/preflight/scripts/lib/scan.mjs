@@ -14,6 +14,9 @@ import { checkInjection } from './rules/injection.mjs';
 import { checkWeb } from './rules/web.mjs';
 import { checkDeps, npmAudit, verifyRegistry, ADVISORY_SNAPSHOT } from './rules/deps.mjs';
 import { checkInfra } from './rules/infra.mjs';
+import { osvAudit } from './rules/osv.mjs';
+import { checkOutliers } from './rules/outliers.mjs';
+import { checkLifecycle } from './rules/lifecycle.mjs';
 import { checkGit, scanHistory } from './rules/git.mjs';
 import { checkReady } from './rules/ready.mjs';
 import { checkHardening } from './rules/hardening.mjs';
@@ -22,7 +25,7 @@ import { score } from './score.mjs';
 import { buildChecklist, checklistSummary, compare, loadPrevious } from './checklist.mjs';
 import { SEVERITY_RANK, sha } from './util.mjs';
 
-export const VERSION = '1.1.3';
+export const VERSION = '1.2.0';
 
 const CHECKERS = [
   ['secrets', checkSecrets],
@@ -38,6 +41,8 @@ const CHECKERS = [
   ['git', checkGit],
   ['ready', checkReady],
   ['hardening', checkHardening],
+  ['lifecycle', checkLifecycle],
+  ['outliers', checkOutliers],
 ];
 
 export async function runScan(rootArg, options = {}) {
@@ -116,16 +121,30 @@ export async function runScan(rootArg, options = {}) {
     }
   }
   if (options.deps) {
-    const a = await npmAudit(ctx);
+    // OSV.dev covers every ecosystem with a lockfile and says whether your code imports the package.
+    // When it cannot be reached, fall back to the package manager's own audit (npm, pnpm, yarn).
+    const o = await osvAudit(ctx);
+    let a = o;
+    if (o.unavailable) {
+      a = await npmAudit(ctx);
+      a.notes.unshift(...o.notes, 'Used the package manager audit instead (npm, pnpm and yarn projects only).');
+    }
     findings.push(...a.findings);
     notes.push(...a.notes);
-    ctx._audit = { ran: a.ran, failed: a.failed };
-    if (!ctx.lockfiles.length) notes.push('Dependency audit skipped: no lockfile found.');
+    ctx._audit = { ran: a.ran, failed: a.failed, source: o.unavailable ? 'package-manager' : 'osv' };
+    if (!a.ran && !a.failed) notes.push('Dependency audit skipped: no lockfile found.');
   }
   if (options.verifyDeps) {
     const r = await verifyRegistry(ctx);
     findings.push(...r.findings);
     notes.push(...r.notes);
+  }
+
+  // A more specific finding replaces a generic one on the same file (a peer outlier says more than "public endpoint").
+  const superseding = findings.filter((f) => f.evidence?.supersedes?.length);
+  if (superseding.length) {
+    const drop = new Set(superseding.flatMap((f) => f.evidence.supersedes.map((id) => `${id}\0${f.file}`)));
+    findings = findings.filter((f) => !drop.has(`${f.ruleId}\0${f.file}`));
   }
 
   // A sensitive file in a served folder is reported once, as public, not also as a repository file.

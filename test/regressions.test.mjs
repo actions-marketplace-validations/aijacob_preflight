@@ -94,8 +94,8 @@ test('5. a method called session() is not express-session', async () => {
 
 test('6. an audit that cannot run is reported as not run, never as a pass', () => {
   const dir = project({ 'package.json': JSON.stringify({ name: 'x', dependencies: { zod: '4.1.0' } }), 'package-lock.json': JSON.stringify({ lockfileVersion: 3, packages: { '': { name: 'x' }, 'node_modules/zod': { version: '4.1.0' } } }), 'index.js': "require('zod');\n" });
-  // No package manager on PATH: the audit fails the way a missing .cmd shim fails on Windows.
-  const r = cli([dir, '--deps', '--format', 'json', '--fail-on', 'none'], { env: { ...process.env, PATH: '' } });
+  // OSV unreachable, and no package manager on PATH for the fallback: the audit fails the way a missing .cmd shim fails on Windows.
+  const r = cli([dir, '--deps', '--format', 'json', '--fail-on', 'none'], { env: { ...process.env, PATH: '', PREFLIGHT_OSV_API: 'http://127.0.0.1:9' } });
   const j = JSON.parse(r.stdout);
   const it21 = j.checklist.find((i) => i.n === 21);
   assert.equal(it21.status, 'not-run');

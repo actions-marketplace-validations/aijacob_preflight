@@ -11,7 +11,7 @@ export const DEFAULT_IGNORE_DIRS = new Set([
   '.venv', 'venv', '.tox', '.mypy_cache', '.pytest_cache', '.ruff_cache', 'vendor', 'Pods',
   '.gradle', 'target', 'bower_components', '.expo', '.yarn', '.pnpm-store', '.terraform',
   '.angular', '.docusaurus', 'storybook-static', '.wrangler', '.serverless', '.aws-sam',
-  'site-packages', '.dart_tool', 'DerivedData',
+  'site-packages', '.dart_tool', 'DerivedData', '.preflight',
 ]);
 
 const BUILT_DIR_RE = /(^|\/)(dist|build|out|public\/build|\.vite|lib-cjs|lib-esm)\//;
@@ -236,6 +236,7 @@ export function isTextCandidate(f) {
   if (f.isEnv) return true;
   if (TEXT_EXT.has(f.ext)) return true;
   if (!f.ext) return true; // Dockerfile, Procfile, id_rsa, .npmrc ...
+  if (f.base === 'go.mod') return true;
   return /^\.(npmrc|pypirc|netrc|htpasswd|gitconfig|bashrc|zshrc|profile|dockerignore|gitignore)$/.test(f.base);
 }
 

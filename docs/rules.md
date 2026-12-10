@@ -1,6 +1,6 @@
 # preflight rules
 
-205 rules across 14 areas. Generated from the rule registry; do not edit by hand.
+212 rules across 14 areas. Generated from the rule registry; do not edit by hand.
 
 ## Secrets
 
@@ -782,6 +782,14 @@ Allowing `none` means unsigned tokens are accepted: full authentication bypass.
 
 **Fix:** Use `jwt.verify(token, secret, { algorithms: ["HS256"] })` or jose `jwtVerify()` with your key.
 
+### auth/jwt-no-expiry
+
+**JWT signed without an expiry** · default severity: medium · confidence: medium · CWE-613
+
+A token with no `exp` claim is valid forever. If one leaks (a log, a browser extension, a shared screenshot), it keeps working until you rotate the signing secret, which logs out every user.
+
+**Fix:** Set an expiry when signing: `jwt.sign(payload, secret, { expiresIn: "15m" })`, jose `.setExpirationTime("15m")`, PyJWT `{"exp": now + timedelta(minutes=15)}`. Use a refresh token (stored server-side, revocable) for long sessions.
+
 ### auth/mass-assignment
 
 **Request body written straight to the database** · default severity: high · confidence: medium · CWE-915
@@ -854,6 +862,22 @@ The password is changed but the reset token is not cleared, so the same link wor
 
 **Fix:** Delete the token (or set `usedAt`) in the same update that changes the password, and reject tokens that were already used.
 
+### auth/route-outlier
+
+**Route skips the auth check its sibling routes make** · default severity: high · confidence: medium · CWE-862
+
+The other handlers in this group check who is calling; this one does not. When every sibling is protected, the odd one out is almost always a forgotten check, and attackers look for exactly that.
+
+**Fix:** Add the same check its siblings use (the same wrapper, guard, middleware or `getUser()` call) and scope its queries to the caller. If it is public on purpose, add `// preflight-ignore auth/route-outlier -- <why it is public>`.
+
+### auth/route-role-outlier
+
+**Admin route checks login but not the role its siblings check** · default severity: high · confidence: medium · CWE-285
+
+The other handlers in this admin group check the caller's role or permission; this one only checks that someone is signed in. Any user who signs up can call it.
+
+**Fix:** Add the same role or permission check its siblings use (`requireAdmin()`, `@Roles(...)`, `adminProcedure`, `is_superuser`) on the server, inside this handler or its wrapper.
+
 ### auth/server-action-unprotected
 
 **Server Action writes data without an auth check** · default severity: high · confidence: medium · CWE-306
@@ -861,6 +885,14 @@ The password is changed but the reset token is not cleared, so the same link wor
 Every exported Server Action is a public HTTP endpoint. Hiding the button in the UI does not stop anyone from calling the action directly.
 
 **Fix:** Check the user inside the action itself (not only in the page/layout): `const user = await getUser(); if (!user) throw new Error("Unauthorized")`, then scope writes to user.id.
+
+### auth/session-not-regenerated
+
+**Session id kept when the user logs in** · default severity: medium · confidence: medium · CWE-384
+
+The handler marks the existing session as logged in instead of starting a new one. An attacker who planted a session id in the victim's browser (session fixation) is then logged in as the victim.
+
+**Fix:** Regenerate the session on login before storing the user: `req.session.regenerate(() => { req.session.userId = user.id; ... })` (express-session), `session_regenerate_id(true)` (PHP), or log in through Passport `req.login()` (0.6+ regenerates for you).
 
 ### auth/supabase-getsession-server
 
@@ -970,6 +1002,14 @@ The AI SDK runs in client code (`dangerouslyAllowBrowser` or a client component)
 
 **Fix:** Call the model from a server route or server action that checks the user and rate limits, and keep the key server-side only.
 
+### ai/llm-output-to-sink
+
+**Model output used as code, HTML or a query** · default severity: high · confidence: medium · CWE-94
+
+Text the model writes is passed to eval, a shell, raw HTML or a SQL string. Model output follows whatever instructions reach the model, including ones hidden in user messages, web pages or documents it reads, so this turns a prompt injection into code execution, stored XSS or SQL injection.
+
+**Fix:** Treat model output as untrusted user input. Never eval or execute it. Render it as text or sanitized Markdown (`DOMPurify.sanitize`), pass it to queries only as bound parameters, and validate structured output with a schema before acting on it.
+
 ### ai/llm-shell-access
 
 **AI feature can reach shell commands** · default severity: high · confidence: low · CWE-78
@@ -977,6 +1017,14 @@ The AI SDK runs in client code (`dangerouslyAllowBrowser` or a client component)
 This file calls an LLM and also runs shell commands. If model output (or a tool call it makes) reaches exec/spawn, a prompt injection becomes remote code execution.
 
 **Fix:** Never pass model output to a shell. If tools must run commands, use a strict allowlist of fixed commands and arguments, in a sandbox.
+
+### ai/mcp-tool-shell
+
+**MCP tool builds a shell command from its arguments** · default severity: high · confidence: medium · CWE-78
+
+An MCP tool's arguments are chosen by the model, and the model follows instructions hidden in anything it reads (issues, web pages, files). A tool that puts its arguments into a shell command lets that text run commands on the machine hosting the server.
+
+**Fix:** Do not use a shell. Call `execFile`/`spawn` with a fixed program and an argument array (`shell: false`), allowlist the commands and arguments the tool may run, and validate every argument with a schema.
 
 ### ai/model-from-client
 
@@ -1229,6 +1277,14 @@ Returning `error.stack` reveals file paths, library versions and internals that 
 Turning off certificate checks lets anyone on the network path impersonate the server you are talking to and read or modify the traffic, including credentials.
 
 **Fix:** Remove it. For managed Postgres, pass the provider CA certificate (`ssl: { ca: fs.readFileSync("ca.pem") }`) instead of `rejectUnauthorized: false`.
+
+### web/unbounded-page-size
+
+**Page size taken from the request with no maximum** · default severity: medium · confidence: medium · CWE-770
+
+The number of rows to return comes straight from the request. One request with `limit=1000000` loads the whole table: slow queries for everyone, a large bill, and an easy way to scrape all data in one call.
+
+**Fix:** Clamp it on the server: `const limit = Math.min(Number(q.limit) || 20, 100)`, zod `z.coerce.number().int().min(1).max(100)`, FastAPI `limit: int = Query(20, le=100)`.
 
 ### web/upload-no-type-check
 

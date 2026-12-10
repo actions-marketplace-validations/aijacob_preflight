@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.2.0 (2026-12-10)
+
+Logic bugs, not just patterns. preflight now drafts a threat model, plans a deep review for AI reviewer agents with an independent second check, finds the one route that skips the check its siblings make, and checks every lockfile in the repo against OSV.dev with a note on whether your code actually imports each vulnerable package.
+
+Threat model and deep review
+- `preflight threat-model [path] -o THREAT-MODEL.md`: who can call the app (visitors, users, members, admins, webhook senders, cron, the AI model, CI), what is worth stealing (tables with their owner columns from Prisma, Drizzle, SQL migrations, Django, SQLAlchemy, SQLModel and Mongoose; secret names grouped by provider; money, AI spend, uploads), the rules that must hold, and a table of every entry point with its auth status. `--format json` gives the inventory to other tools. It never overwrites an existing file without `--force`.
+- Entry points are recognised in Next.js route handlers and pages API routes, Server Actions, Supabase and Netlify functions, Express-style routers, NestJS controllers (method, controller and global guards, `@Public()`), tRPC procedures, and FastAPI and Flask routes (router prefixes, router-level dependencies, routers mounted only in local development).
+- `preflight review plan`: splits the code into small units, riskiest first (entry points, auth, payments, AI, data access, files with scanner findings), and writes a self-contained brief per unit: files, entry points, known findings, attack classes to focus on, reviewing rules and the exact JSON to write. `--max-units` (default 40), `--unit-size`, `--stale-only`, `--since <ref>`, `--include-tests`.
+- `preflight review merge`: validates reviewer output (bad fields are listed, never silently dropped), merges duplicates, gives each finding a stable id, applies second-check verdicts (confirmed, needs validation with the missing fact, rejected with the control that stops it) and writes `REVIEW.md`, `review.json` and `review.sarif`. `--fail-on` gates CI on confirmed findings.
+- `preflight review status`: units done and pending, and every file changed since its last review. A ledger stores the hash of each reviewed file, so the next round reviews only what changed.
+- The skill runs the whole loop: agrees the number of agents with you, drafts the threat model with you, one read-only reviewer per unit, an independent second check per finding, cross-unit passes (entry points, session and token lifecycle, tenant isolation, chains, variants), then fixes and verifies what is confirmed. New references: `deep-review.md` and `attack-classes.md`.
+
+New rules (212 in total)
+- `auth/route-outlier`: a handler with no auth check when its sibling handlers (same API resource, router, controller or tRPC router) all check the caller. Sign-in flows, links in emails, integrations and rate-limited public forms are recognised as public on purpose, and only clearly named auth evidence counts for the siblings.
+- `auth/route-role-outlier`: an admin handler that checks login but not the role its siblings check (routes for the caller's own account excepted).
+- `auth/jwt-no-expiry`: `jsonwebtoken`, jose `SignJWT`, PyJWT and NestJS `JwtModule` tokens with no expiry. Options passed in by the caller and custom age claims (`createdAt`, `iat`) are respected.
+- `auth/session-not-regenerated`: express-session and PHP logins that keep the old session id (session fixation).
+- `ai/llm-output-to-sink`: model output passed to `eval`, a shell, raw HTML or a SQL string. Bound query parameters and sanitized HTML are fine.
+- `ai/mcp-tool-shell`: MCP servers (TypeScript and Python) whose tools build shell commands from their arguments.
+- `web/unbounded-page-size`: a row limit read straight from the request into a database query with no maximum (JS and FastAPI).
+
+Dependencies
+- `--deps` now queries OSV.dev for every lockfile: package-lock, npm-shrinkwrap, pnpm (v5 to v9), yarn (classic and berry), bun.lock, requirements files (including `requirements/*.txt` and pip-compile `# via` markers), poetry.lock, uv.lock, pdm.lock, Pipfile.lock, Cargo.lock, go.mod, Gemfile.lock and composer.lock. One finding per vulnerable package with every advisory id, the lowest fixed version and the command to upgrade.
+- Reachability: a package your code imports keeps its severity and lists the files; one only pulled in by other packages drops a level and says how to force the fix; development-only packages are low. Severity comes from the GitHub-reviewed rating, then the CVSS v3 vector; RustSec "unmaintained" notices are low.
+- When OSV cannot be reached, preflight falls back to npm, pnpm or yarn audit as before, and says so. Unpinned Python requirements are reported as not checkable.
+
+Fixes
+- `pyproject.toml` dependency lists containing extras (`"fastapi[standard]>=0.114"`) were cut at the first `]`, so most Python dependencies were missed. Dependency groups are read too.
+- `go.mod` is read.
+
 ## 1.1.3 (2026-12-09)
 
 - `preflight init --ci` pins the GitHub Action to this release's commit SHA (`aijacob/preflight@<sha> # v1.1.3`), the way preflight's own `ci/unpinned-action` rule asks, and falls back to the exact version tag when GitHub cannot be reached. It used to write `@v1`, which still pointed at 1.0.0, so new workflows ran the first release.

@@ -110,7 +110,7 @@ export function middlewareProtects(ctx, url) {
   return { protects: false };
 }
 
-function exportedMethods(code) {
+export function exportedMethods(code) {
   const methods = new Set();
   for (const m of code.matchAll(/export\s+(?:async\s+)?function\s+(GET|POST|PUT|PATCH|DELETE)\b|export\s+const\s+(GET|POST|PUT|PATCH|DELETE)\s*=/g)) methods.add(m[1] || m[2]);
   for (const m of code.matchAll(/export\s*(?:const\s*)?\{([^}]{0,800})\}/g)) {
@@ -119,8 +119,8 @@ function exportedMethods(code) {
   return methods;
 }
 
-const SKIP_ROUTE = /\/(?:api\/)?(?:auth|oauth|webhooks?|hooks?|stripe|clerk|svix|cron|health|healthz|status|ping|og|opengraph-image|twitter-image|icon|apple-icon|sitemap|robots|manifest|feed|rss|trpc|inngest|uploadthing|_next|\.well-known)(?:\/|$)|\[\.\.\.nextauth\]|\[\.\.\.all\]|\[\.\.\.auth\]|better-auth|\[\.\.\.trpc\]|\[\.\.\.route\]/i;
-const AUTH_ENDPOINT = /\/(?:login|log-in|signin|sign-in|signup|sign-up|register|forgot-password|forgot|reset-password|otp|verify-otp|verify-email|magic-link|send-code|resend-code|resend-verification)(?:\/|$)/i;
+export const SKIP_ROUTE = /\/(?:api\/)?(?:auth|oauth|webhooks?|hooks?|stripe|clerk|svix|cron|health|healthz|status|ping|og|opengraph-image|twitter-image|icon|apple-icon|sitemap|robots|manifest|feed|rss|trpc|inngest|uploadthing|_next|\.well-known)(?:\/|$)|\[\.\.\.nextauth\]|\[\.\.\.all\]|\[\.\.\.auth\]|better-auth|\[\.\.\.trpc\]|\[\.\.\.route\]/i;
+export const AUTH_ENDPOINT = /\/(?:login|log-in|signin|sign-in|signup|sign-up|register|forgot-password|forgot|reset-password|otp|verify-otp|verify-email|magic-link|send-code|resend-code|resend-verification)(?:\/|$)/i;
 
 export function isWebhookRoute(f, code) {
   return /webhook|\/hooks?\//i.test(f.path) || (/event\.type|evt\.type|payload\.type/.test(code) && /checkout\.session|invoice\.|customer\.subscription|payment_intent|user\.created|order_created|subscription_created/.test(code));
@@ -222,7 +222,7 @@ export function checkAuth(ctx) {
  * A route file that only re-exports its handlers (`export { POST } from "@/modules/x/route"`, or
  * `export const POST = forwardToApi` with an imported function): the handler code, and its auth, live in that module.
  */
-function routeHandlerCode(ctx, f, code) {
+export function routeHandlerCode(ctx, f, code) {
   if (!f.isRoute) return { code, delegated: false, proxy: false };
   const extra = [];
   const imported = new Map();
@@ -642,7 +642,7 @@ function adminChecks(ctx, out) {
   }
 }
 
-function supabaseVerifyJwtDisabled(ctx, name) {
+export function supabaseVerifyJwtDisabled(ctx, name) {
   const cfg = ctx.files.find((f) => /(^|\/)supabase\/config\.toml$/.test(f.path));
   const txt = cfg ? view(cfg)?.code || '' : '';
   const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

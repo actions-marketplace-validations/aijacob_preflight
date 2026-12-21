@@ -20,8 +20,8 @@ One command finds the leaked keys, open databases and unprotected endpoints that
 ```text
 $ npx github:aijacob/preflight
 
- preflight 1.2.0  ·  my-saas
- Next.js 15.1.2 · Supabase · Stripe · OpenAI  ·  27 files  ·  0.1s  ·  214 rules
+ preflight 1.3.0  ·  my-saas
+ Next.js 15.1.2 · Supabase · Stripe · OpenAI  ·  27 files  ·  0.1s  ·  224 rules
 
   CRITICAL   Supabase table without Row Level Security  database/rls-disabled
    supabase/migrations/20250101000000_init.sql:1
@@ -159,7 +159,7 @@ The skill pairs this with a [verify playbook](skills/preflight/references/verify
 
 ## What it checks
 
-214 rules across 14 areas, tuned against real open-source apps to keep noise low.
+224 rules across 14 areas, tuned against real open-source apps to keep noise low.
 
 | Area | Examples |
 |---|---|
@@ -254,7 +254,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: aijacob/preflight@v1.2.0   # `preflight init --ci` pins the release's commit SHA for you
+      - uses: aijacob/preflight@v1.3.0   # `preflight init --ci` pins the release's commit SHA for you
         with:
           fail-on: high        # critical | high | medium | low | none
           # fort-knox: 'true'
@@ -271,7 +271,7 @@ npx github:aijacob/preflight init --hook
 ```yaml
 repos:
   - repo: https://github.com/aijacob/preflight
-    rev: v1.2.0
+    rev: v1.3.0
     hooks:
       - id: preflight
 ```

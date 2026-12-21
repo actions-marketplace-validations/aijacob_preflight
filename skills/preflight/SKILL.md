@@ -5,7 +5,7 @@ description: Pre-launch security audit for AI-built and vibe-coded apps. Works t
 
 # preflight
 
-A security audit that runs before you ship. The bundled scanner (`scripts/preflight.mjs`, Node 18+, zero dependencies) checks code against 214 rules grouped into a 27-point checklist. This file tells you how to go through that checklist one item at a time, fix, test every fix and report.
+A security audit that runs before you ship. The bundled scanner (`scripts/preflight.mjs`, Node 18+, zero dependencies) checks code against 224 rules grouped into a 27-point checklist. This file tells you how to go through that checklist one item at a time, fix, test every fix and report.
 
 Paths below are relative to this skill's folder. Run the scanner with `node <skill-dir>/scripts/preflight.mjs`, where `<skill-dir>` is the directory that contains this SKILL.md.
 

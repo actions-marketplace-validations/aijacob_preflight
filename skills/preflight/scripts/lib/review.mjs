@@ -20,18 +20,19 @@ const INFRA = /(^|\/)(?:Dockerfile[^/]*|[^/]*\.dockerfile|docker-compose[^/]*\.y
 const SEVERITIES = ['critical', 'high', 'medium', 'low'];
 const STATUSES = ['candidate', 'confirmed', 'needs_validation', 'rejected'];
 export const CLASSES = {
-  'access-control': 'Access control: every entry point checks who is calling and that they may act on this record (ownership, tenant, role). Same rules on every path to the same data (UI, API, export, bulk, background job).',
+  'access-control': 'Access control: every entry point checks who is calling and that they may act on this record (ownership, tenant, role). Same rules on every path to the same data (UI, API, export, bulk, background job, macro, AI tool), and actions run as the user who triggered them, never as "system". Side views (history, mentions, notifications) filtered too; settings that switch a feature off also close its API; delegated admin that can configure SSO or roles is admin.',
   'injection': 'Injection: input reaching SQL/NoSQL, shell, eval/templates, file paths, URLs (SSRF), redirects, HTML, headers or deserializers, including values stored earlier and read back.',
-  'business-logic': 'Business logic: skipped or replayed steps, races (double spend, double apply), negative or huge numbers, plan and credit limits read from the server, behaviour when config or a dependency is missing.',
+  'business-logic': 'Business logic: skipped or replayed steps, races (double spend, double apply, check-then-insert dedupe, MAX()+1 numbers), negative or huge numbers, plan and credit limits read from the server, jobs without a lease, cursors that move past failed items, input that fails storage forever, behaviour when config or a dependency is missing.',
   'data-isolation': 'Data isolation and lifecycle: tenant scoping on lists, search, counts, caches and exports; deleted or revoked data really gone; backups and restores respect permissions.',
-  'sessions-tokens': 'Sessions and tokens: expiry, rotation on login, revocation on logout and password change, reset links single-use and short-lived, invites and API keys scoped and revocable.',
+  'sessions-tokens': 'Sessions and tokens: expiry, rotation on login, revocation on logout, password and email change, reset and magic links redeemed atomically and short-lived, open WebSockets re-checked after a role change, invites and API keys scoped and revocable (an API key cannot mint keys or change 2FA).',
   'payments': 'Payments: prices from the server, webhooks verified and idempotent, fulfilment only after verified payment, refunds and credits cannot be repeated or inflated.',
   'ai-llm': 'AI and agents: user or document text steering the model (prompt injection), tools the model can call limited to what the user may do, model output never executed or rendered as raw HTML, spend limits.',
   'files-uploads': 'Files: upload type and size limits, storage outside the web root, private files behind signed URLs, archive extraction and path handling.',
   'client-side': 'Client side: XSS sinks, tokens in localStorage, postMessage origin checks, open redirects, secrets or privileged clients in browser code.',
   'secrets-crypto': 'Secrets and crypto: hardcoded keys, weak randomness for tokens, timing-safe comparison, encryption modes, secrets in logs or error messages.',
   'infrastructure': 'Infrastructure and CI: workflow permissions and untrusted input in CI, container users and secrets, exposed admin ports, security headers, debug flags.',
-  'availability': 'Availability and cost: unbounded queries and page sizes, expensive work without limits, regex on user input, missing rate limits on costly endpoints.',
+  'availability': 'Availability and cost: unbounded queries and page sizes, expensive work without limits, regex on user input, missing rate limits on costly endpoints, in-memory maps keyed by attacker input.',
+  'identity-trust': 'Identity and channel trust: accounts and contacts linked only on verified identity (not a typed widget email, an email outside an HMAC signature, a Reply-To header, someone else\'s contact card or a field an AI tool lets the user set); client IP from the right side of X-Forwarded-For; secrets kept out of URLs that errors print.',
 };
 
 const sha = (s) => createHash('sha256').update(s).digest('hex');
@@ -68,6 +69,7 @@ function profile(f, epByFile, findingsByFile) {
     [/token|jwt|reset|invite|apikey|api-key|oauth|sso|saml|mfa|otp|passkey/, 'sessions-tokens', 4],
     [/payment|billing|checkout|stripe|invoice|subscription|credit|price|plan|paddle|lemon|refund|order/, 'payments', 4],
     [/webhook/, 'payments', 3],
+    [/inbound|ingest|channel|widget|portal|email|imap|smtp|mail|telegram|whatsapp|messenger|instagram|sms|contact|identit|sso|oauth|saml/, 'identity-trust', 3],
     [/upload|file|storage|s3|bucket|attachment|media|blob/, 'files-uploads', 2],
     [/(^|[/_.-])(ai|llm|prompt|agent|mcp|tool|chat|completion|embedding|rag)([/_.-]|$)/, 'ai-llm', 3],
     [/tenant|org|team|workspace|member|export|import|backup|delete|purge|retention/, 'data-isolation', 3],

@@ -1,6 +1,6 @@
 # preflight rules
 
-214 rules across 14 areas. Generated from the rule registry; do not edit by hand.
+224 rules across 14 areas. Generated from the rule registry; do not edit by hand.
 
 ## Secrets
 
@@ -694,6 +694,14 @@ Admin pages are rendered without any server-side auth check in the page, its lay
 
 **Fix:** Check the session AND an admin role in the admin layout (server component) or middleware, and again in every admin API route/server action.
 
+### auth/client-ip-first-forwarded
+
+**Client IP taken from the first X-Forwarded-For entry** · default severity: medium · confidence: medium · CWE-348
+
+The client writes the leftmost X-Forwarded-For value. Rate limits, lockouts and audit logs keyed on it can be dodged or poisoned by sending the header yourself.
+
+**Fix:** Trust only the entries your own proxies add: walk the list from the right and take the first address that is not one of your proxies, or use the platform's verified header (Cloudflare `CF-Connecting-IP`, Express `trust proxy` set to your hop count).
+
 ### auth/client-only-guard
 
 **Protected page guarded only in the browser** · default severity: medium · confidence: low · CWE-602
@@ -846,6 +854,14 @@ This FastAPI/Flask/Django view handles a write but no auth dependency or decorat
 
 **Fix:** Add `Depends(get_current_user)` / `@login_required` / `permission_classes = [IsAuthenticated]` and scope writes to the user.
 
+### auth/reply-to-identity
+
+**Sender identity taken from the Reply-To header** · default severity: medium · confidence: medium · CWE-290
+
+SPF, DKIM and DMARC authenticate the sending domain, not Reply-To. A message from the attacker's own domain with `Reply-To: victim@company.com` passes every check and is filed as the victim, and can join their existing thread.
+
+**Fix:** Identify the sender by the authenticated From address. If a contact form relays mail with Reply-To, record the relay address, label the message as unverified and never let it join an existing conversation.
+
 ### auth/reset-token-long-lived
 
 **Password reset link valid for a long time** · default severity: low · confidence: medium · CWE-640
@@ -917,6 +933,14 @@ On the server getSession() reads the session from the cookie without revalidatin
 Any XSS bug (or a compromised npm package) can read localStorage and steal the token, with no way to mark it HttpOnly.
 
 **Fix:** Keep session tokens in HttpOnly cookies set by the server.
+
+### auth/token-redeemed-two-steps
+
+**One-time token looked up and deleted in separate steps** · default severity: medium · confidence: low · CWE-367
+
+The token is read, then deleted without checking that the delete removed a row. Two requests racing with the same magic link or invite both pass the lookup and both get a session.
+
+**Fix:** Redeem by deleting (or updating `used_at`) with the token in the WHERE clause and check the affected row count, or use `DELETE ... RETURNING`; continue only when exactly one row changed.
 
 ### auth/unprotected-mutation
 
@@ -1066,6 +1090,14 @@ Text from the request is interpolated into the system/developer prompt, which is
 
 **Fix:** Keep the system prompt static. Pass user text only as a `user` message, delimit it, and never give the model tools or data the current user could not access directly.
 
+### ai/tool-edits-identity
+
+**AI tool lets the chat user change their email or phone** · default severity: medium · confidence: low · CWE-639
+
+The model can save contact details the person in the chat typed. If that overwrites an existing email or phone, a customer can point their record at someone else's address, capture that person's future mail and feed it to lookups such as order status.
+
+**Fix:** Let the tool fill only empty fields, or save what the user typed as an unverified note an agent confirms. Changes to how a person is reached should need a verified channel or a staff member.
+
 ## Injection
 
 ### injection/code-eval
@@ -1091,6 +1123,14 @@ A shell command is assembled from variables. If any part comes from a user (file
 pickle / yaml.load / PHP unserialize / node-serialize can execute code while parsing. On untrusted input that is remote code execution.
 
 **Fix:** Use JSON, or `yaml.safe_load`. Never unpickle data from users or the network.
+
+### injection/like-wildcards
+
+**Search pattern built without escaping % and _** · default severity: low · confidence: medium · CWE-155
+
+The search text goes into a LIKE pattern as is. A search for `%` or `_` matches every row, which turns a narrow lookup into a full listing and a slow full-table scan.
+
+**Fix:** Escape `\`, `%` and `_` in the input and add `ESCAPE '\'` to the query, e.g. `q.replace(/[\\%_]/g, "\\$&")`.
 
 ### injection/nosql
 
@@ -1131,6 +1171,14 @@ Deep-merging request JSON into objects can set `__proto__` properties that affec
 A user-controlled pattern can be crafted to take seconds or minutes to evaluate, freezing your server (ReDoS), or simply match more than intended.
 
 **Fix:** Escape the input (`s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")`) or avoid building regexes from input.
+
+### injection/regex-html-sanitizer
+
+**HTML cleaned with regular expressions** · default severity: medium · confidence: medium · CWE-79
+
+Regex sanitizers miss split tags (`<scr<script></script>ipt>`), entity-encoded schemes (`jav&#x61;script:`), slash-separated attributes (`<img/src=x/onerror=...>`) and SVG or MathML content, so stored HTML can still run script wherever it is rendered.
+
+**Fix:** Use a parser-based allowlist: DOMPurify or sanitize-html (JS), bleach or nh3 (Python), HTML Purifier (PHP), bluemonday or a golang.org/x/net/html tokenizer (Go). Allow known tags and attributes, and only http(s), mailto and tel links.
 
 ### injection/sql
 
@@ -1230,6 +1278,14 @@ Calls to http:// URLs travel unencrypted and can be read or modified in transit.
 
 **Fix:** Use https:// for every non-local endpoint.
 
+### web/message-from-url
+
+**Page shows a message taken from its own URL** · default severity: low · confidence: medium · CWE-451
+
+An error or notice is read from the query string and shown on the page. Anyone can send a link to your real sign-in page that says "Your account is locked, call +1-555-0100", which makes phishing far more convincing. Forwarding an identity provider's `error_description` does the same.
+
+**Fix:** Pass a short code (`?error=expired`) and map it to fixed text in the app, or keep the message in a short-lived cookie only your server sets.
+
 ### web/missing-security-headers
 
 **Security headers missing** · default severity: low · confidence: medium · CWE-1021
@@ -1270,6 +1326,14 @@ Returning `error.stack` reveals file paths, library versions and internals that 
 
 **Fix:** Log the full error server-side and return a generic message with a request id.
 
+### web/svg-exact-type-check
+
+**Inline display decided by comparing the content type as an exact string** · default severity: medium · confidence: medium · CWE-79
+
+Uploads are shown inline unless their type is exactly `image/svg+xml`. A client-supplied type such as `image/svg+xml; charset=utf-8` or `IMAGE/SVG+XML` fails the comparison, so the SVG (which can carry script) is served inline from your origin.
+
+**Fix:** Parse the type first (`mime.ParseMediaType`, `content-type` package, `cgi.parse_header`), lowercase it, and allow inline display only for an explicit list of safe types (png, jpeg, gif, webp, pdf, audio, video). Serve everything else as `application/octet-stream` with `Content-Disposition: attachment`.
+
 ### web/svg-images-allowed
 
 **SVG allowed through the image optimizer** · default severity: medium · confidence: high · CWE-79
@@ -1285,6 +1349,14 @@ Returning `error.stack` reveals file paths, library versions and internals that 
 Turning off certificate checks lets anyone on the network path impersonate the server you are talking to and read or modify the traffic, including credentials.
 
 **Fix:** Remove it. For managed Postgres, pass the provider CA certificate (`ssl: { ca: fs.readFileSync("ca.pem") }`) instead of `rejectUnauthorized: false`.
+
+### web/token-in-request-url
+
+**Bot token placed in request URLs** · default severity: low · confidence: medium · CWE-532
+
+Telegram puts the bot token in the URL path. Network errors in most HTTP clients (Go's url.Error, Python requests exceptions, Node fetch failures) print the full URL, so the token ends up in logs, job errors and error messages shown to staff. Whoever has it controls the bot.
+
+**Fix:** Strip the URL from errors before logging or storing them (unwrap Go's `*url.Error`, log only the cause), and never show raw transport errors in the UI.
 
 ### web/unbounded-page-size
 
@@ -1567,6 +1639,14 @@ Returning `process.env` (or a large part of it) from an endpoint hands every ser
 A localhost URL in app code breaks in production (or silently calls nothing).
 
 **Fix:** Use an env var such as `process.env.NEXT_PUBLIC_APP_URL`, or relative URLs.
+
+### ready/max-plus-one-number
+
+**Next number taken from MAX()+1** · default severity: medium · confidence: medium · CWE-362
+
+Two requests at the same moment read the same MAX and try to insert the same number. One insert fails (a lost message or order) or, without a unique index, both records share the number. Bursty traffic such as webhooks hits this quickly on Postgres.
+
+**Fix:** Use a sequence or identity column, or a counter row updated in the same transaction (`UPDATE counters SET n = n + 1 WHERE name = ? RETURNING n`), which locks the row until commit.
 
 ### ready/no-env-example
 

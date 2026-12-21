@@ -10,11 +10,18 @@ Questions to ask of the code, by class. The deep review briefs name the classes 
 - Is there a second path to the same change (another route, a Server Action, a tRPC procedure, a webhook, a background job) with a weaker check?
 - Can a field in the request (role, ownerId, teamId, isAdmin, plan, status) override what the permission check decided?
 - Do admin actions check the role on the server in every handler, and is the role stored where users cannot change it?
+- Do macros, bulk actions, automations, scheduled jobs and AI tools run as the user who triggered them? An internal call made with no user or as "system" from a request path skips every permission and visibility check.
+- Do side views (history panels, @mentions and other notifications, previews, webhooks) show only records the viewer could open directly?
+- Can a delegated permission reach full control: configuring SSO or an identity provider, choosing a default role above the editor's own, editing one's own role or teams, or minting API keys with an API key?
+- Is a feature switched off in settings also refused by its API, not only hidden in the UI?
 
 ## Business logic
 
 - Can a multi-step flow be skipped, reordered or replayed (pay, then cancel, then fulfil; verify email, then change email)?
 - Can two concurrent requests both pass a check-then-act (double spend, double redeem, two accepts of one invite, overselling stock)?
+- Are dedupe, find-or-create and numbering race-free (a unique key with insert-on-conflict, a sequence or counter row) rather than a SELECT before the insert or MAX()+1? Webhook providers retry concurrently.
+- Do background jobs carry a lease so a crash or timeout can't leave them "running" forever, and do poll cursors only move past items that were stored?
+- Can one malformed input (a NUL byte, invalid UTF-8, an unknown charset) fail storage on every retry and block a queue or mailbox for good?
 - Are negative, zero, huge, fractional or non-numeric quantities and prices rejected on the server?
 - Are plan limits, credits and feature gates read from the server at the moment of use, with one atomic check for counted limits?
 - What happens when a config value, a feature flag or a third-party service is missing: does the code fail closed?
@@ -25,7 +32,16 @@ Questions to ask of the code, by class. The deep review briefs name the classes 
 - Does login start a new session, and do logout, password change and "sign out everywhere" revoke existing sessions and refresh tokens?
 - When a member is removed or a role is lowered, does access end immediately, including for long-lived tokens and open WebSocket connections?
 - Are tokens compared in constant time, generated with a cryptographic random source and stored hashed when they act like passwords?
+- Is a one-time token (magic link, invite, reset) redeemed atomically, by a conditional delete or update whose affected-row count is checked?
+- Does changing a user's email or phone need broad access and end the magic-link, portal and reset sessions tied to the old address?
 - Does OAuth check `state`, use exact redirect URIs and avoid linking accounts by unverified email?
+
+## Identity and channel trust
+
+- Are accounts and contacts linked only on identity the channel verified? Not an email typed into a chat widget, not an email sent next to an HMAC-signed user id but outside the signature, not a Reply-To header, not someone else's shared contact card, and not fields a chatbot user can set through an AI tool.
+- Are relayed messages (a no-reply sender with Reply-To) labelled as unverified and kept out of existing threads?
+- Is the client IP taken from the hops your own proxies add (right side of X-Forwarded-For), not the leftmost entry the client writes?
+- Are secrets kept out of request URLs that error messages print (Telegram puts the bot token in the path)?
 
 ## Data isolation and lifecycle
 
@@ -45,6 +61,9 @@ Questions to ask of the code, by class. The deep review briefs name the classes 
 
 - Does user content reach `dangerouslySetInnerHTML`, `innerHTML`, `v-html`, `{@html}` or Markdown rendered as HTML without sanitizing?
 - Are session tokens kept out of localStorage and sessionStorage?
+- Is HTML sanitized with a parser-based allowlist, not regular expressions?
+- Are user-supplied links and image URLs limited to http(s), so `javascript:` never becomes a clickable link?
+- Does any page show text taken from its own URL (`?error=`, `?message=`, an identity provider's `error_description`) where an attacker could write instructions?
 - Do `postMessage` listeners check the sender's origin, and do redirects after login only go to your own paths?
 - Does any secret, privileged client or admin-only data reach the browser bundle?
 
@@ -60,6 +79,7 @@ Questions to ask of the code, by class. The deep review briefs name the classes 
 
 - Are type (by content, not only extension) and size checked on the server before storing?
 - Are uploads stored outside anything the web server executes, and served with a safe content type?
+- Is the content type parsed (parameters and case) before deciding what renders inline? `image/svg+xml; charset=utf-8` fails an exact comparison with `image/svg+xml`.
 - Are private files only reachable through signed, expiring URLs or an authorized route?
 - Do archive extraction and file names avoid path traversal (`../`, absolute paths, symlinks)?
 
@@ -75,6 +95,8 @@ Questions to ask of the code, by class. The deep review briefs name the classes 
 - Can a request ask for unlimited rows, unlimited file size, unlimited AI tokens or unlimited retries?
 - Is there a regular expression built from input, or a known catastrophic pattern applied to long input?
 - Are expensive endpoints (AI, email, SMS, exports, image processing) rate limited per user and per IP?
+- Are in-memory maps keyed by attacker input (rate limiters, caches, per-email counters) bounded or pruned?
+- Do search endpoints escape `%` and `_` before building a LIKE pattern?
 
 ## Secrets and cryptography
 

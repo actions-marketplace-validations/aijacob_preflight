@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.3.0 (2026-12-21)
+
+Trust, identity and race checks, drawn from a full security review of a production support desk. Run against that codebase before its fixes, the new rules point at the lines behind 10 of the confirmed bugs; after the fixes they report nothing.
+
+New rules (224 in total)
+- `auth/reply-to-identity`: the sender of an email taken from Reply-To, which nothing authenticates.
+- `auth/client-ip-first-forwarded`: the client IP taken from the leftmost X-Forwarded-For entry, which the client writes.
+- `auth/token-redeemed-two-steps`: a magic link, invite or code looked up and then deleted without checking that the delete removed a row, so two racing requests both sign in.
+- `ai/tool-edits-identity`: an AI tool that lets the person chatting overwrite their email or phone (fill-only tools are recognised).
+- `web/svg-exact-type-check`: inline display decided by comparing the content type with `image/svg+xml` as an exact string, which `image/svg+xml; charset=utf-8` slips past.
+- `injection/regex-html-sanitizer`: HTML cleaned with regular expressions instead of a parser-based allowlist.
+- `injection/like-wildcards`: search text put into a LIKE pattern without escaping `%` and `_`.
+- `web/message-from-url`: a page that shows error text taken from its own URL, or forwards an identity provider's `error_description`.
+- `web/token-in-request-url`: Telegram bot tokens in request URLs that transport errors print (cleaned errors are recognised).
+- `ready/max-plus-one-number`: the next number taken from `MAX(...)+1`.
+- The checks also read Go, Ruby, Java and C# files.
+
+Deep review
+- New `identity-trust` attack class, applied to inbound channels, chat widgets, portals, mail, messaging webhooks and SSO code.
+- The access-control, business-logic, sessions-tokens and availability classes now name macros and AI tools that act as "system", side views such as mentions, settings that only hide a feature, delegated admin that reaches SSO, check-then-insert races, jobs without a lease, cursors that skip failures, poison input, sockets that keep old permissions and maps keyed by attacker input.
+- Three new cross-unit passes: indirect actions, identity and channels, and concurrency and poison input.
+- `attack-classes.md` gains an identity and channel trust section and questions in six others.
+
 ## 1.2.0 (2026-12-10)
 
 Logic bugs, not just patterns. preflight now drafts a threat model, plans a deep review for AI reviewer agents with an independent second check, finds the one route that skips the check its siblings make, and checks every lockfile in the repo against OSV.dev with a note on whether your code actually imports each vulnerable package.

@@ -20,12 +20,13 @@ import { checkLifecycle } from './rules/lifecycle.mjs';
 import { checkGit, scanHistory } from './rules/git.mjs';
 import { checkReady } from './rules/ready.mjs';
 import { checkHardening } from './rules/hardening.mjs';
+import { checkTrust } from './rules/trust.mjs';
 import { loadConfig, applySuppressions, loadBaseline } from './suppress.mjs';
 import { score } from './score.mjs';
 import { buildChecklist, checklistSummary, compare, loadPrevious } from './checklist.mjs';
 import { SEVERITY_RANK, sha } from './util.mjs';
 
-export const VERSION = '1.2.0';
+export const VERSION = '1.3.0';
 
 const CHECKERS = [
   ['secrets', checkSecrets],
@@ -43,6 +44,7 @@ const CHECKERS = [
   ['hardening', checkHardening],
   ['lifecycle', checkLifecycle],
   ['outliers', checkOutliers],
+  ['trust', checkTrust],
 ];
 
 export async function runScan(rootArg, options = {}) {

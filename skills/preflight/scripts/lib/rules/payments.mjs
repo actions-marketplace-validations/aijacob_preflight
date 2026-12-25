@@ -25,7 +25,7 @@ export function checkPayments(ctx) {
     // A route that authenticates its caller (or is wrapped by withX(...)) is an API for users, not an incoming webhook.
     const wrapped = /export\s+const\s+(?:GET|POST|PUT|PATCH|DELETE)\s*=\s*with\w*\s*\(/.test(code) && !/export\s+const\s+(?:POST)\s*=\s*with(?:Axiom|Logging|Sentry|ErrorHandler|Tracing)\s*\(/.test(code);
     // `export { default } from "@pkg/app/api/webhook"`: the handler (and its verification) lives in another file.
-    const reExportOnly = /^\s*export\s+(?:\{[^}]{0,800}\}|\*)\s+from\s+['"][^'"]{1,800}['"]/m.test(code) && !/export\s+(?:async\s+)?function|export\s+const\s+(?:GET|POST|PUT|PATCH|DELETE)\b|export\s+default\s+(?:async\s+)?(?:function|\()/.test(code);
+    const reExportOnly = /^[^\S\r\n]*export\s+(?:\{[^}]{0,800}\}|\*)\s+from\s+['"][^'"]{1,800}['"]/m.test(code) && !/export\s+(?:async\s+)?function|export\s+const\s+(?:GET|POST|PUT|PATCH|DELETE)\b|export\s+default\s+(?:async\s+)?(?:function|\()/.test(code);
     // A stub that never reads the request (`res.status(404)`), or a tRPC router that manages webhook settings, receives nothing.
     const readsPayload = /\b(?:req|request)\s*\.\s*(?:body|json|text|arrayBuffer|formData|blob|on)\b|buffer\(\s*req|rawBody|getRawBody|readBody|readRawBody|readValidatedBody|\bevent\.body\b|\bc\.req\.|readable\s*\(|for\s+await\s*\(\s*const\s+\w+\s+of\s+req\b/.test(code);
     const trpcRouter = /createNextApiHandler|fetchRequestHandler|createNextRouteHandler|createOpenApiNextHandler/.test(code);

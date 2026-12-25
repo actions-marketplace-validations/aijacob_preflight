@@ -478,7 +478,7 @@ function checkRtdb(f, out) {
   if (!v) return;
   let json;
   try {
-    json = JSON.parse(v.raw.replace(/^\s*\/\/.*$/gm, ''));
+    json = JSON.parse(v.raw.replace(/^[^\S\r\n]*\/\/.*$/gm, ''));
   } catch {
     return;
   }

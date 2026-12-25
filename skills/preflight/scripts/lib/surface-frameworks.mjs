@@ -121,7 +121,7 @@ function djangoView(ctx, name, nearDir, wrapper, depth = 0) {
     if (drf && st.drfDefault && !/permission_classes\s*=/.test(body)) auth = true;
     if (/def\s+dispatch\s*\([\s\S]{0,600}?(?:is_authenticated|login|PermissionDenied|raise\s+Http404)/.test(body)) auth = true;
     // Methods from handlers and generic bases.
-    const own = [...body.matchAll(/^\s+def\s+(get|post|put|patch|delete)\s*\(/gm)].map((x) => x[1].toUpperCase());
+    const own = [...body.matchAll(/^[^\S\r\n]+def\s+(get|post|put|patch|delete)\s*\(/gm)].map((x) => x[1].toUpperCase());
     const set = new Set(own);
     if (/ModelViewSet\b/.test(bases) && !/ReadOnly/.test(bases)) ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].forEach((x) => set.add(x));
     if (DJ_GET_ONLY.test(bases)) set.add('GET');
@@ -355,9 +355,9 @@ function railsControllers(ctx) {
   for (const f of ctx.files) {
     if (f.ext !== '.rb' || f.isNonProd || !/(^|\/)app\/controllers\//.test(f.path)) continue;
     const code = rubyCode(f);
-    const m = code && code.match(/^\s*class\s+([\w:]+)\s*<\s*([\w:]+)/m);
+    const m = code && code.match(/^[^\S\r\n]*class\s+([\w:]+)\s*<\s*([\w:]+)/m);
     if (!m) continue;
-    const callbacks = [...code.matchAll(/^\s*(before_action|prepend_before_action|skip_before_action|before_filter|skip_before_filter)\s+([^\n]*)/gm)].map((x) => ({ skip: /skip/.test(x[1]), text: x[2] }));
+    const callbacks = [...code.matchAll(/^[^\S\r\n]*(before_action|prepend_before_action|skip_before_action|before_filter|skip_before_filter)\s+([^\n]*)/gm)].map((x) => ({ skip: /skip/.test(x[1]), text: x[2] }));
     map.set(m[1], { f, code, parent: m[2], callbacks, name: m[1] });
   }
   ctx._rails = map;
@@ -391,7 +391,7 @@ export function railsEntries(ctx, f, out) {
   const ctrl = [...railsControllers(ctx).values()].find((c) => c.f === f);
   if (!ctrl) return;
   const code = ctrl.code;
-  const publicPart = code.split(/^\s*(?:private|protected)\s*$/m)[0];
+  const publicPart = code.split(/^[^\S\r\n]*(?:private|protected)\s*$/m)[0];
   const routes = ctx._railsRoutes ??= ctx.files.filter((x) => /(^|\/)config\/routes\.rb$/.test(x.path)).map((x) => rubyCode(x) || '').join('\n');
   const base = `/${ctrl.name.replace(/Controller$/, '').split('::').map((s) => s.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase()).join('/')}`;
   for (const m of publicPart.matchAll(/^\s{2,4}def\s+([a-z_]\w*[!?]?)/gm)) {

@@ -111,7 +111,7 @@ function https(ctx, out) {
       for (const m of matches(code, /Talisman\([^)]{0,800}force_https\s*=\s*False/g)) out.push(finding('web/https-not-enforced', { file: f, index: m.index, message: 'Flask-Talisman with `force_https=False`.' }));
     }
     if (f.ext === '.rb' && /(^|\/)config\/environments\/production\.rb$/.test(f.path)) {
-      for (const m of matches(v.raw, /^\s*config\.force_ssl\s*=\s*false\b/gm)) out.push(finding('web/https-not-enforced', { file: f, index: m.index, message: 'Rails production has `config.force_ssl = false`.' }));
+      for (const m of matches(v.raw, /^[^\S\r\n]*config\.force_ssl\s*=\s*false\b/gm)) out.push(finding('web/https-not-enforced', { file: f, index: m.index, message: 'Rails production has `config.force_ssl = false`.' }));
     }
     if (f.lang === 'js' || f.lang === 'json' || f.base === '_headers' || f.lang === 'toml') {
       for (const m of matches(code, /Strict-Transport-Security['"]?\s*[,:=]?\s*[^\n]{0,80}?max-age=0\b/gi)) out.push(finding('web/https-not-enforced', { file: f, index: m.index, message: '`Strict-Transport-Security` is sent with `max-age=0`, which switches HSTS off.' }));
@@ -235,7 +235,7 @@ function passwords(ctx, out) {
     }
 
     if (f.base === 'config.toml' && /(^|\/)supabase\//.test(f.path)) {
-      const m = v.raw.match(/^\s*minimum_password_length\s*=\s*(\d+)/m);
+      const m = v.raw.match(/^[^\S\r\n]*minimum_password_length\s*=\s*(\d+)/m);
       if (m && Number(m[1]) < 8) out.push(finding('auth/weak-password-policy', { file: f, index: m.index, severity: 'low', message: `Supabase \`minimum_password_length = ${m[1]}\`. Use at least 8 (12 is better) and set \`password_requirements\`.` }));
     }
   }
@@ -267,13 +267,13 @@ function csrf(ctx, out, staged) {
       for (const m of matches(code, /(?:protected\s+\$except\s*=\s*\[|validateCsrfTokens\(\s*except\s*:\s*\[)\s*['"]\/?\*['"]/g)) out.push(finding('auth/csrf-exempt', { file: f, index: m.index, severity: 'high', message: 'Laravel CSRF checks are disabled for every route (`*` in the exception list).' }));
     }
     if (f.ext === '.rb') {
-      for (const m of matches(v.raw, /^\s*skip_before_action\s+:verify_authenticity_token\b(?![^\n]{0,800}\bonly:)/gm)) out.push(finding('auth/csrf-exempt', { file: f, index: m.index, message: 'Rails CSRF verification is skipped for every action in this controller.' }));
+      for (const m of matches(v.raw, /^[^\S\r\n]*skip_before_action\s+:verify_authenticity_token\b(?![^\n]{0,800}\bonly:)/gm)) out.push(finding('auth/csrf-exempt', { file: f, index: m.index, message: 'Rails CSRF verification is skipped for every action in this controller.' }));
     }
     if (['.java', '.kt'].includes(f.ext)) {
       for (const m of matches(v.raw, /\.csrf\(\s*\)\s*\.disable\(\)|\.csrf\(\s*(?:\w+\s*->\s*\w+\.disable\(\)|AbstractHttpConfigurer::disable|CsrfConfigurer::disable)\s*\)/g)) out.push(finding('auth/csrf-exempt', { file: f, index: m.index, confidence: 'medium', message: 'Spring Security CSRF protection is disabled. Fine for a stateless token API; unsafe with cookie sessions.' }));
     }
     if (f.lang === 'py') {
-      for (const m of matches(code, /^\s*WTF_CSRF_ENABLED\s*=\s*False/gm)) if (!devSettings(f)) out.push(finding('auth/csrf-exempt', { file: f, index: m.index, message: 'Flask-WTF CSRF protection is switched off.' }));
+      for (const m of matches(code, /^[^\S\r\n]*WTF_CSRF_ENABLED\s*=\s*False/gm)) if (!devSettings(f)) out.push(finding('auth/csrf-exempt', { file: f, index: m.index, message: 'Flask-WTF CSRF protection is switched off.' }));
       for (const m of matches(code, /@csrf\.exempt\b/g)) out.push(finding('auth/csrf-exempt', { file: f, index: m.index }));
       if (/settings/.test(f.path) && !devSettings(f)) {
         const mw = code.match(/^MIDDLEWARE\s*=\s*\[([\s\S]{0,4000}?)\]/m);
@@ -372,7 +372,7 @@ function resetLinks(ctx, out) {
       if (m && Number(m[1]) > 60) out.push(finding('auth/reset-token-long-lived', { file: f, index: m.index, message: `Laravel reset links expire after ${m[1]} minutes.` }));
     }
     if (f.base === 'config.toml' && /(^|\/)supabase\//.test(f.path)) {
-      const m = v.raw.match(/^\s*otp_expiry\s*=\s*(\d+)/m);
+      const m = v.raw.match(/^[^\S\r\n]*otp_expiry\s*=\s*(\d+)/m);
       if (m && Number(m[1]) > 3600) out.push(finding('auth/reset-token-long-lived', { file: f, index: m.index, message: `Supabase email links (including password recovery) stay valid for ${Math.round(Number(m[1]) / 3600)} hour(s).` }));
     }
   }

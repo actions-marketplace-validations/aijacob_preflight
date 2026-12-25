@@ -86,7 +86,7 @@ function bunLock(txt) {
   const out = [];
   const start = txt.indexOf('"packages"');
   if (start === -1) return out;
-  for (const m of txt.slice(start).matchAll(/^\s+"[^"]+":\s*\[\s*"((?:@[^@"/]+\/)?[^@"]+)@([^"]+)"/gm)) {
+  for (const m of txt.slice(start).matchAll(/^[^\S\r\n]+"[^"]+":\s*\[\s*"((?:@[^@"/]+\/)?[^@"]+)@([^"]+)"/gm)) {
     if (!SEMVERISH.test(m[2])) continue; // workspace:, github:, file:
     out.push({ name: m[1], version: m[2], ecosystem: 'npm', dev: false });
   }
@@ -252,7 +252,7 @@ function importIndex(ctx) {
     if (f.lang === 'js') {
       const code = view(f)?.code;
       if (!code) continue;
-      for (const m of matches(code, /\bfrom\s*['"]([^'"\n]+)['"]|\bimport\s*\(\s*['"]([^'"\n]+)['"]\s*\)|\brequire\s*\(\s*['"]([^'"\n]+)['"]\s*\)|^\s*import\s+['"]([^'"\n]+)['"]/gm)) {
+      for (const m of matches(code, /\bfrom\s*['"]([^'"\n]+)['"]|\bimport\s*\(\s*['"]([^'"\n]+)['"]\s*\)|\brequire\s*\(\s*['"]([^'"\n]+)['"]\s*\)|^[^\S\r\n]*import\s+['"]([^'"\n]+)['"]/gm)) {
         const spec = m[1] || m[2] || m[3] || m[4];
         if (!spec || /^[./~#]|^node:|^(?:https?|data|virtual):/.test(spec)) continue;
         const parts = spec.split('/');
@@ -262,7 +262,7 @@ function importIndex(ctx) {
     } else if (f.lang === 'py') {
       const code = view(f)?.code;
       if (!code) continue;
-      for (const m of matches(code, /^\s*(?:from\s+([A-Za-z_][\w.]*)\s+import\b|import\s+([A-Za-z_][\w.]*(?:\s*,\s*[A-Za-z_][\w.]*)*))/gm)) {
+      for (const m of matches(code, /^[^\S\r\n]*(?:from\s+([A-Za-z_][\w.]*)\s+import\b|import\s+([A-Za-z_][\w.]*(?:\s*,\s*[A-Za-z_][\w.]*)*))/gm)) {
         const mods = m[1] ? [m[1]] : m[2].split(',').map((s) => s.trim().split(/\s+as\s+/)[0]);
         for (const mod of mods) {
           add(py, mod, f.path);

@@ -47,7 +47,7 @@ export function checkInfra(ctx) {
         if (/^[a-z+]+:\/\/[^@/\s]+@(?:localhost|127\.0\.0\.1|0\.0\.0\.0)[:/]/i.test(m[4]) && /:\/\/(\w+):\1@|:\/\/\w+:(?:postgres|password|root|admin|secret|twenty|dev|test)@/i.test(m[4])) continue;
         out.push(finding('infra/dockerfile-secret', { file: f, index: m.index, message: `\`${m[1]} ${m[2]}\` has a literal value in the Dockerfile.`, snippet: `${m[1]} ${m[2]}=***` }));
       }
-      const copyAll = code.match(/^\s*(?:COPY|ADD)\s+(?:--[\w=:-]+\s+)*\.\s+/m);
+      const copyAll = code.match(/^[^\S\r\n]*(?:COPY|ADD)\s+(?:--[\w=:-]+\s+)*\.\s+/m);
       if (copyAll) {
         const { dockerignore, leaked } = contextFor(f);
         if (leaked.length) {
@@ -60,9 +60,9 @@ export function checkInfra(ctx) {
           }));
         }
       }
-      const stages = code.split(/^\s*FROM\s+/im);
+      const stages = code.split(/^[^\S\r\n]*FROM\s+/im);
       const last = stages[stages.length - 1] || '';
-      if (stages.length > 1 && !/^\s*USER\s+(?!root\b|0\b)\S+/im.test(last) && !/distroless[^\n]{0,800}nonroot|:nonroot|chainguard|-unprivileged|rootless/i.test(last.split('\n')[0])) {
+      if (stages.length > 1 && !/^[^\S\r\n]*USER\s+(?!root\b|0\b)\S+/im.test(last) && !/distroless[^\n]{0,800}nonroot|:nonroot|chainguard|-unprivileged|rootless/i.test(last.split('\n')[0])) {
         const froms = [...matches(code, /^[ \t]*FROM[ \t]+(?:--\S+[ \t]+)*(\S+)(?:[ \t]+AS[ \t]+(\S+))?/gim)];
         const lastFrom = froms[froms.length - 1];
         const multi = froms.length > 1;
@@ -80,7 +80,7 @@ export function checkInfra(ctx) {
       // Compose files for local development, tests and dev containers never face the internet.
       const devCompose = f.isNonProd || /(^|\/)\.?(devcontainer|worktree[\w-]*)\//i.test(f.path) || /compose[.-](?:[\w-]+[.-])?(?:dev|development|local|test|testing|e2e|ci|override)[.-]/i.test(f.path) || /(^|\/)(dev|development|local|test|e2e)\//i.test(f.path);
       const devNote = devCompose ? ' This compose file is for local development or tests: fine there, never in production.' : '';
-      for (const m of matches(code, /^\s*-\s*["']?(?:0\.0\.0\.0:)?(5432|3306|27017|6379|9200|5984|8086|11211|1433|26257|7687|9042)(?::\d+)?["']?\s*$/gm)) {
+      for (const m of matches(code, /^[^\S\r\n]*-\s*["']?(?:0\.0\.0\.0:)?(5432|3306|27017|6379|9200|5984|8086|11211|1433|26257|7687|9042)(?::\d+)?["']?\s*$/gm)) {
         out.push(finding('infra/compose-exposed-db', { file: f, index: m.index, severity: devCompose ? 'low' : undefined, message: `Port ${m[1]} is published on all host interfaces.${devNote}` }));
       }
       for (const m of matches(code, /(POSTGRES_PASSWORD|MYSQL_ROOT_PASSWORD|MYSQL_PASSWORD|MONGO_INITDB_ROOT_PASSWORD|MARIADB_ROOT_PASSWORD|REDIS_PASSWORD|RABBITMQ_DEFAULT_PASS)\s*[:=]\s*["']?(postgres|password|root|admin|example|secret|changeme|123456|mysql|mongo|test|pass)["']?\s*$/gim)) {
@@ -116,12 +116,12 @@ export function checkInfra(ctx) {
           }
         }
       }
-      const unpinned = [...raw.matchAll(/^\s*(?:-\s*)?uses\s*:\s*["']?([\w.-]+\/[\w./-]+)@([\w.-]+)["']?/gm)].filter((m) => !/^(actions|github)\//.test(m[1]) && !/^[0-9a-f]{40}$/.test(m[2]));
+      const unpinned = [...raw.matchAll(/^[^\S\r\n]*(?:-\s*)?uses\s*:\s*["']?([\w.-]+\/[\w./-]+)@([\w.-]+)["']?/gm)].filter((m) => !/^(actions|github)\//.test(m[1]) && !/^[0-9a-f]{40}$/.test(m[2]));
       if (unpinned.length) {
         const first = unpinned[0];
         out.push(finding('ci/unpinned-action', { file: f, index: first.index, message: `${unpinned.length} third-party action(s) pinned to a movable tag: ${[...new Set(unpinned.map((m) => `${m[1]}@${m[2]}`))].slice(0, 4).join(', ')}.`, matchKey: f.path }));
       }
-      for (const m of matches(raw, /^\s*permissions\s*:\s*write-all\s*$/gm)) out.push(finding('ci/write-all-permissions', { file: f, index: m.index }));
+      for (const m of matches(raw, /^[^\S\r\n]*permissions\s*:\s*write-all\s*$/gm)) out.push(finding('ci/write-all-permissions', { file: f, index: m.index }));
     }
   }
   return out;

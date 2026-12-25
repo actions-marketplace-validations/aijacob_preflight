@@ -95,9 +95,9 @@ async function pool(items, n, fn) {
 }
 
 const EXPOSED = [
-  ['/.env', (b) => /^\s*[A-Z][A-Z0-9_]*\s*=/m.test(b), 'critical', '.env file'],
-  ['/.env.local', (b) => /^\s*[A-Z][A-Z0-9_]*\s*=/m.test(b), 'critical', '.env.local file'],
-  ['/.env.production', (b) => /^\s*[A-Z][A-Z0-9_]*\s*=/m.test(b), 'critical', '.env.production file'],
+  ['/.env', (b) => /^[^\S\r\n]*[A-Z][A-Z0-9_]*\s*=/m.test(b), 'critical', '.env file'],
+  ['/.env.local', (b) => /^[^\S\r\n]*[A-Z][A-Z0-9_]*\s*=/m.test(b), 'critical', '.env.local file'],
+  ['/.env.production', (b) => /^[^\S\r\n]*[A-Z][A-Z0-9_]*\s*=/m.test(b), 'critical', '.env.production file'],
   ['/.git/config', (b) => /\[core\]/.test(b), 'critical', 'git repository (/.git/), which lets anyone download your full source and history'],
   ['/.git/HEAD', (b) => /^ref: refs\//.test(b), 'critical', 'git HEAD file (/.git/ is exposed)'],
   ['/.npmrc', (b) => /_authToken|registry=/.test(b), 'critical', '.npmrc'],

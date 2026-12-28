@@ -1,8 +1,8 @@
 // File discovery with git awareness. Knows which files are tracked, untracked
 // (one `git add .` away from being committed) or ignored.
 import { execFileSync } from 'node:child_process';
-import { readdirSync, lstatSync, readFileSync, openSync, readSync, closeSync } from 'node:fs';
-import { join, relative, basename, extname, sep } from 'node:path';
+import { readdirSync, lstatSync, readlinkSync, readFileSync, openSync, readSync, closeSync } from 'node:fs';
+import { join, dirname, isAbsolute, resolve, relative, basename, extname, sep } from 'node:path';
 import { matchesAny } from './util.mjs';
 
 export const DEFAULT_IGNORE_DIRS = new Set([
@@ -22,7 +22,7 @@ const TEXT_EXT = new Set([
   '.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs', '.vue', '.svelte', '.astro', '.py', '.php', '.rb',
   '.go', '.java', '.kt', '.kts', '.swift', '.cs', '.rs', '.dart', '.sql', '.json', '.jsonc',
   '.json5', '.yml', '.yaml', '.toml', '.ini', '.cfg', '.conf', '.config', '.env', '.properties',
-  '.xml', '.plist', '.gradle', '.html', '.htm', '.md', '.mdx', '.txt', '.rules', '.sh', '.bash',
+  '.xml', '.plist', '.gradle', '.html', '.htm', '.md', '.mdx', '.mdc', '.txt', '.rules', '.sh', '.bash',
   '.zsh', '.ps1', '.tf', '.tfvars', '.hcl', '.tfstate', '.pem', '.key', '.ppk', '.npmrc',
   '.pypirc', '.netrc', '.htpasswd', '.graphql', '.gql', '.prisma', '.lock', '.log', '.csv', '.css', '.scss', '.sass', '.less',
   '.bak', '.backup', '.dist', '.example', '.sample', '.template', '.local', '.vars', '.erb',
@@ -90,7 +90,7 @@ function walkFs(root, extraIgnore) {
         if (DEFAULT_IGNORE_DIRS.has(e.name)) continue;
         if (matchesAny(p, extraIgnore)) continue;
         stack.push(p);
-      } else if (e.isFile()) {
+      } else if (e.isFile() || e.isSymbolicLink()) {
         results.push(p);
       }
     }
@@ -165,6 +165,7 @@ export function collectFiles(root, { ignore = [], only = null } = {}) {
   }
 
   const files = [];
+  const links = [];
   for (const p of paths) {
     const abs = join(root, p.split('/').join(sep));
     let st;
@@ -175,6 +176,15 @@ export function collectFiles(root, { ignore = [], only = null } = {}) {
     }
     // Symlinks are skipped: git commits the link, not its target, and following one could pull a
     // file from outside the project (~/.aws/credentials) into a report that gets shared.
+    if (st.isSymbolicLink() && (!g.isRepo || tracked.has(p) || untracked.has(p))) {
+      try {
+        const target = readlinkSync(abs);
+        const inside = relative(resolve(root), resolve(dirname(abs), target));
+        links.push({ path: p, target, resolved: inside.startsWith('..') || isAbsolute(inside) ? null : inside.split(sep).join('/') });
+      } catch {
+        /* gone */
+      }
+    }
     if (!st.isFile()) continue;
     files.push(makeFile(p, abs, st.size, {
       tracked: g.isRepo ? tracked.has(p) : null,
@@ -182,7 +192,7 @@ export function collectFiles(root, { ignore = [], only = null } = {}) {
       ignored: g.isRepo ? ignoredEnv.has(p) : null,
     }));
   }
-  return { files, git: g, truncated };
+  return { files, git: g, truncated, links };
 }
 
 function makeFile(path, abs, size, status) {

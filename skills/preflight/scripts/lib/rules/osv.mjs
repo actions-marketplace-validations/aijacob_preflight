@@ -533,6 +533,32 @@ export async function osvAudit(ctx) {
       }));
     }
   }
+  await markExploited(findings, details, notes);
   if (unpinnedPython(ctx)) notes.push(UNPINNED_NOTE);
   return { findings, notes, ran: locks.length, failed: 0, unavailable: false };
+}
+
+// ---------- used in real attacks ----------
+const KEV_URL = () => process.env.PREFLIGHT_KEV_URL || 'https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json';
+
+/** Raise the flaws on CISA's list of vulnerabilities that attackers use, and put the reason first in the message. */
+export async function markExploited(findings, details, notes) {
+  const cves = (id) => [id, ...(details.get(id)?.aliases || [])].filter((x) => /^CVE-\d{4}-\d{4,}$/.test(x));
+  if (!findings.some((f) => f.evidence?.advisories?.some((id) => cves(id).length))) return;
+  const r = await getJson(KEV_URL());
+  if (r.status !== 200 || !Array.isArray(r.json?.vulnerabilities)) {
+    notes.push("CISA's list of exploited vulnerabilities could not be read, so findings are ranked by severity only.");
+    return;
+  }
+  const kev = new Map(r.json.vulnerabilities.map((v) => [v.cveID, v]));
+  for (const f of findings) {
+    const cve = (f.evidence?.advisories || []).flatMap(cves).find((c) => kev.has(c));
+    if (!cve) continue;
+    const v = kev.get(cve);
+    f.evidence.exploited = cve;
+    f.title = 'Dependency with a vulnerability used in real attacks';
+    f.message = `Attackers are known to use ${cve} (on CISA's list since ${String(v.dateAdded || '').slice(0, 10)}${/^known$/i.test(v.knownRansomwareCampaignUse || '') ? ', also in ransomware attacks' : ''}). Fix this one first. ${f.message}`;
+    // Severity was lowered when the code never imports the package. A flaw in active use deserves the full weight, except in dev tools.
+    if (!f.evidence.dev) f.severity = 'critical';
+  }
 }

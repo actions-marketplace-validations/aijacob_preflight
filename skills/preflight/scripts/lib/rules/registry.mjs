@@ -13,6 +13,7 @@ export const CATEGORIES = {
   web: 'Web hardening',
   deps: 'Supply chain',
   ci: 'CI/CD',
+  workspace: 'Agent & editor files',
   infra: 'Infrastructure',
   git: 'Repository hygiene',
   ready: 'Ship readiness',

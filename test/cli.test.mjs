@@ -228,7 +228,9 @@ test('symlinks are never followed, so files outside the project stay out of repo
   execFileSync('git', ['init', '-q'], { cwd: dir });
   execFileSync('git', ['add', '-A'], { cwd: dir });
   const res = await scan(dir);
-  assert.ok(!res.findings.some((f) => f.file === 'leak.ts' || f.file === '.env'), JSON.stringify(res.findings.map((f) => f.file)));
+  // The links themselves are named, because they lead out of the repository. What they point to is never read.
+  assert.deepEqual([...new Set(res.findings.filter((f) => f.file === 'leak.ts' || f.file === '.env').map((f) => f.ruleId))], ['workspace/link-to-agent-config']);
+  assert.ok(!JSON.stringify(res.findings).includes('sk_live'));
   cleanup(dir);
   cleanup(outside);
 });

@@ -5,6 +5,8 @@ import { execFileSync } from 'node:child_process';
 import { isGitIgnored, isEnvTemplate, GIT_SAFE } from './walk.mjs';
 import { parseEnv } from './rules/exposure.mjs';
 import { view } from './context.mjs';
+import { removeHidden } from './audit/workspace.mjs';
+import { parseYaml, get, items, lineOf } from './audit/yaml.mjs';
 
 export function applyFixes(result) {
   const ctx = result._ctx;
@@ -51,5 +53,41 @@ export function applyFixes(result) {
       }
     }
   }
+
+  // 4. Invisible characters in files AI agents read. Nothing a person can see changes.
+  for (const path of new Set(result.findings.filter((x) => x.ruleId === 'workspace/hidden-text').map((x) => x.file))) {
+    const before = readFileSync(join(root, path), 'utf8');
+    const after = removeHidden(before);
+    if (after === before) continue;
+    writeFileSync(join(root, path), after);
+    actions.push(`Removed ${before.length - after.length} invisible character(s) from ${path}. Find out who added them: \`git log -p -- ${path}\`.`);
+  }
+
+  // 5. A waiting period before Dependabot offers a new version. Security updates are not delayed.
+  for (const path of new Set(result.findings.filter((x) => x.ruleId === 'ci/dependabot-no-cooldown').map((x) => x.file))) {
+    const before = readFileSync(join(root, path), 'utf8');
+    const after = addCooldown(before);
+    if (after === before) continue;
+    writeFileSync(join(root, path), after);
+    actions.push(`Added a 7-day cooldown to ${path}, so hijacked releases have time to be found before they reach you.`);
+  }
   return actions;
+}
+
+/** Insert `cooldown` into every update entry that has none. Returns the text unchanged when it cannot be sure. */
+export function addCooldown(source) {
+  const doc = parseYaml(source);
+  const lines = source.split('\n');
+  const eol = /\r$/.test(lines[0]) ? '\r' : '';
+  const at = [];
+  for (const u of items(get(doc, 'updates'))) {
+    const line = lineOf(u, 'package-ecosystem');
+    if (!line || get(u, 'cooldown')) continue;
+    const m = lines[line - 1].match(/^(\s*(?:-\s+)?)["']?package-ecosystem["']?\s*:/);
+    if (m) at.push([line, ' '.repeat(m[1].length)]);
+  }
+  for (const [line, pad] of at.reverse()) lines.splice(line, 0, `${pad}cooldown:${eol}`, `${pad}  default-days: 7${eol}`);
+  const next = lines.join('\n');
+  const check = items(get(parseYaml(next), 'updates'));
+  return check.length && check.every((u) => get(u, 'cooldown', 'default-days')) ? next : source;
 }

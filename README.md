@@ -21,7 +21,7 @@ One command finds the leaked keys, open databases and unprotected endpoints that
 $ npx github:aijacob/preflight
 
  preflight 1.3.0  ·  my-saas
- Next.js 15.1.2 · Supabase · Stripe · OpenAI  ·  27 files  ·  0.1s  ·  224 rules
+ Next.js 15.1.2 · Supabase · Stripe · OpenAI  ·  27 files  ·  0.1s  ·  282 rules
 
   CRITICAL   Supabase table without Row Level Security  database/rls-disabled
    supabase/migrations/20250101000000_init.sql:1
@@ -159,11 +159,11 @@ The skill pairs this with a [verify playbook](skills/preflight/references/verify
 
 ## What it checks
 
-224 rules across 14 areas, tuned against real open-source apps to keep noise low.
+282 rules across 15 areas, tuned against real open-source apps to keep noise low.
 
 | Area | Examples |
 |---|---|
-| **Secrets** (60 providers) | Stripe, OpenAI, Anthropic, AWS, GitHub, Supabase `service_role` and `sb_secret_`, SendGrid, Slack, Twilio, database URLs with passwords, private keys, hardcoded fallbacks like `process.env.JWT_SECRET \|\| "dev"` |
+| **Secrets** (78 providers) | Stripe, OpenAI, Anthropic, AWS, GitHub, Supabase `service_role` and `sb_secret_`, SendGrid, Slack, Twilio, database URLs with passwords, private keys, hardcoded fallbacks like `process.env.JWT_SECRET \|\| "dev"` |
 | **Client exposure** | Secrets in `NEXT_PUBLIC_` / `VITE_` / `EXPO_PUBLIC_` vars, `process.env` inlined into bundles, admin clients imported by client components, committed or un-ignored `.env` files, env files, dumps, backups and keys inside `public/` or `static/` |
 | **Database access** | Supabase tables without RLS, policies that are `true` or never check the user, "any logged-in user" policies, `user_metadata` in policies, SECURITY DEFINER RPCs, views that bypass RLS, public buckets, Firebase test mode and open rules |
 | **Auth & access control** | Mutating routes and Server Actions with no auth, `userId`/`role` taken from the request body, mass assignment, IDOR, unprotected admin areas, `jwt.decode` for auth, `alg: none`, weak/hardcoded signing secrets, plaintext passwords and weak hashes, sign-ups with no password policy, logins with no lockout, reset links that never expire or work twice, cookies without HttpOnly/Secure/SameSite, missing or disabled CSRF protection, `Math.random()` tokens, `getSession()` trusted on the server, JWTs that never expire, sessions kept across login, and **peer outliers**: the one route that skips the auth or admin-role check its sibling routes all make |
@@ -171,9 +171,10 @@ The skill pairs this with a [verify playbook](skills/preflight/references/verify
 | **AI cost & abuse** | API keys in the browser, AI endpoints with no auth or rate limit (denial of wallet), client-chosen models, user input in system prompts, model output run as code, raw HTML or SQL, MCP tools that build shell commands from their arguments |
 | **Injection** | SQL/NoSQL injection, command injection, SSRF, path traversal, `eval`, XSS (`dangerouslySetInnerHTML`, `v-html`, `innerHTML`), open redirects, unsafe deserialization, prototype pollution. JS/TS, Python and PHP |
 | **Web hardening** | HTTPS not enforced, CORS `*` with credentials, missing CSP/HSTS/clickjacking protection, request data saved without server-side validation, uploads with no type or size checks, public source maps, debug mode and dev error pages, disabled TLS verification, open image proxies, Server Actions accepting any origin, page sizes taken from the request with no maximum |
-| **Supply chain** | Vulnerable Next.js versions (including CVE-2025-29927 and React2Shell CVE-2025-55182, through the November 2026 release), vulnerable `react-server-dom-*` and `sharp`, live [OSV.dev](https://osv.dev) lookups for every lockfile (npm, pnpm, yarn, bun, PyPI, Go, crates.io, RubyGems, Packagist) with a note on whether your code actually imports each vulnerable package, packages that do not exist on the registry (AI hallucinations), typosquats, deprecated and far-outdated packages, unused dependencies, unpinned versions, missing lockfiles |
+| **Supply chain** | Vulnerable Next.js versions (including CVE-2025-29927 and React2Shell CVE-2025-55182, through the November 2026 release), vulnerable `react-server-dom-*` and `sharp`, live [OSV.dev](https://osv.dev) lookups for every lockfile (npm, pnpm, yarn, bun, PyPI, Go, crates.io, RubyGems, Packagist) with a note on whether your code actually imports each vulnerable package, packages that do not exist on the registry (AI hallucinations), typosquats, deprecated and far-outdated packages, unused dependencies, unpinned versions, missing lockfiles, and versions published in the last three days. Flaws on CISA's list of the ones attackers use come first |
 | **Infrastructure** | Secrets baked into Docker images, `.env` copied into images, root containers, databases published on `0.0.0.0`, default passwords in compose files |
-| **CI/CD** | `pull_request_target` pwn requests, `${{ github.event.* }}` script injection, unpinned third-party actions, `write-all` tokens, secrets echoed to logs |
+| **CI/CD** | `pull_request_target` pwn requests, `${{ github.event.* }}` script injection, privileged writes to `GITHUB_ENV`, actions whose tags were hijacked before (tj-actions, reviewdog, Trivy), shared caches in release jobs, tokens left in artifacts, bot checks anyone can pass, self-hosted runners open to pull requests, `write-all` tokens, and AI agents in workflows that take orders from strangers |
+| **Agent & editor files** | What runs when someone opens the folder: files the Shai-Hulud worms leave behind, hooks, editor tasks and dev containers that start hidden scripts, settings that send your agent's traffic elsewhere or switch its prompts off, MCP servers with attack tools or open to the whole network, invisible text and hidden comments in `CLAUDE.md`, `AGENTS.md`, rules and skills, links that lead to settings files, install scripts that download code |
 | **Repository hygiene** | Committed SSH keys, keystores, Terraform state, `.npmrc` tokens, database dumps, and secrets buried in git history |
 | **Ship readiness** | Debug/seed endpoints, routes that return `process.env`, secrets in logs, failed logins that are never logged, no error monitoring, hardcoded localhost URLs, ignored build errors, security TODOs |
 | **Live site** (`probe`) | Missing headers, secrets in production JavaScript, public source maps, exposed `/.env` and `/.git/`, Supabase tables readable with your anon key, world-readable Firebase |
@@ -332,11 +333,11 @@ Suppressed and baselined findings are counted in every report, so nothing disapp
 
 Exit codes: `0` passed, `1` findings at or above `--fail-on` (default `high`), `2` usage or runtime error.
 
-`preflight --fix` applies only safe, mechanical fixes: adds env patterns to `.gitignore`, untracks committed `.env` files (they stay on disk), and creates `.env.example` from your real env file with the values removed. It never edits application code. That is the skill's job, with you in the loop.
+`preflight --fix` applies only safe, mechanical fixes: adds env patterns to `.gitignore`, untracks committed `.env` files (they stay on disk), creates `.env.example` from your real env file with the values removed, deletes invisible characters from the files AI agents read, and adds a 7-day cooldown to Dependabot. It never edits application code. That is the skill's job, with you in the loop.
 
 ## Privacy and safety
 
-- Runs locally. No telemetry. Network only for `--deps` (package names and versions are sent to OSV.dev), `--verify-deps`, `--fort-knox` and `probe`.
+- Runs locally. No telemetry. Network only for `--deps` (package names and versions are sent to OSV.dev, and CISA's list of exploited flaws is downloaded), `--verify-deps`, `--fort-knox` and `probe`.
 - Secrets are masked in every output format (terminal, JSON, SARIF, Markdown, HTML). Tests assert that no raw secret ever appears in a report.
 - The scanner never modifies your code unless you pass `--fix`, and even then only the files listed above.
 - `probe --owner` is read-only and limited to one row per table. Only use it on systems you own or are authorized to test.

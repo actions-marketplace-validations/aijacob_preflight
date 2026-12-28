@@ -3,6 +3,12 @@
 ## Unreleased
 
 Added
+- **Workflow audit.** GitHub Actions files are now parsed instead of matched line by line, so conditions, triggers, permissions and steps are judged together: 20 new `ci/*` rules, among them actions whose tags were hijacked before, cache poisoning into release jobs, untrusted writes to `GITHUB_ENV`, tokens in artifacts, bot checks anyone can pass, and AI agents in workflows that take orders from strangers.
+- **Agent and editor files.** A new `workspace/*` area with 19 rules for what runs when someone opens the folder: Shai-Hulud worm files, hooks, editor tasks, dev containers, redirected agent traffic, prompts switched off, MCP servers with attack tools or open to the network, invisible text, hidden comments, links to settings files, and install scripts that download code.
+- `deps/fresh-release`: a locked version published in the last three days. Known flaws on CISA's Known Exploited Vulnerabilities list are marked and listed first.
+- 18 more secret providers, 78 in all.
+- `--fix` deletes invisible characters from the files AI agents read, and adds a cooldown to Dependabot.
+- 282 rules in total. Checked on about 38 public repositories.
 - `references/secure-coding.md`: a write-time secure-coding companion to the audit. Covers input-into-sink (SQLi, XSS, SSRF, SSTI, deserialization, path traversal, uploads), auth and sessions, authorization (IDOR/BOLA, BFLA, mass assignment), CSRF and CORS, secrets and supply chain, transport and infra, mobile and game clients, and AI-app input/output handling, each cross-linked to the matching `fix-playbooks.md` recipe and `framework-defaults.md` note. Reached from a new row in the skill's mode table for writing new code or reviewing a diff before merge.
 
 ## 1.3.0 (2026-12-21)

@@ -1,6 +1,6 @@
 # preflight rules
 
-224 rules across 14 areas. Generated from the rule registry; do not edit by hand.
+282 rules across 15 areas. Generated from the rule registry; do not edit by hand.
 
 ## Secrets
 
@@ -44,6 +44,14 @@ A AWS access key ID is written into the code. Anyone who can read this repositor
 
 **Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. AWS IAM console > Users > Security credentials: deactivate and delete the key, then check CloudTrail for use.
 
+### secrets/aws-bedrock-key
+
+**Amazon Bedrock API key in source** · default severity: critical · confidence: high · CWE-798
+
+A Amazon Bedrock API key is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. AWS console > Bedrock > API keys: delete, then check usage.
+
 ### secrets/aws-secret-access-key
 
 **AWS secret access key in source** · default severity: critical · confidence: high · CWE-798
@@ -51,6 +59,14 @@ A AWS access key ID is written into the code. Anyone who can read this repositor
 A AWS secret access key is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
 
 **Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. AWS IAM console: deactivate the access key pair, create a new one, then review CloudTrail.
+
+### secrets/azure-client-secret
+
+**Azure app client secret in source** · default severity: critical · confidence: high · CWE-798
+
+A Azure app client secret is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Azure portal > App registrations > Certificates & secrets: delete the secret.
 
 ### secrets/azure-storage-key
 
@@ -68,6 +84,22 @@ A Braintree/PayPal production access token is written into the code. Anyone who 
 
 **Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. PayPal/Braintree control panel: revoke the access token.
 
+### secrets/circleci-token
+
+**CircleCI API token in source** · default severity: high · confidence: high · CWE-798
+
+A CircleCI API token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. CircleCI > User settings > Personal API tokens: delete.
+
+### secrets/cloudflare-token
+
+**Cloudflare API token in source** · default severity: critical · confidence: high · CWE-798
+
+A Cloudflare API token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Cloudflare dashboard > My profile > API tokens: roll or delete.
+
 ### secrets/cloudinary-url
 
 **Cloudinary URL with API secret in source** · default severity: high · confidence: high · CWE-798
@@ -84,6 +116,14 @@ A Contentful management token is written into the code. Anyone who can read this
 
 **Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Contentful > Settings > CMA tokens: revoke.
 
+### secrets/crates-io-token
+
+**crates.io API token in source** · default severity: critical · confidence: high · CWE-798
+
+A crates.io API token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. crates.io > Account settings > API tokens: revoke.
+
 ### secrets/database-url
 
 **Database connection string with password in source** · default severity: critical · confidence: high · CWE-798
@@ -91,6 +131,14 @@ A Contentful management token is written into the code. Anyone who can read this
 A Database connection string with password is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
 
 **Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Change the database user password (and restrict network access) in your database provider, then update the env var.
+
+### secrets/databricks-token
+
+**Databricks access token in source** · default severity: critical · confidence: high · CWE-798
+
+A Databricks access token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Databricks > Settings > Developer > Access tokens: revoke.
 
 ### secrets/digitalocean-token
 
@@ -124,6 +172,14 @@ A `django-insecure-` SECRET_KEY is committed. Django signs sessions, password re
 
 **Fix:** Load SECRET_KEY from the environment in production (`os.environ["DJANGO_SECRET_KEY"]`) and generate a fresh one.
 
+### secrets/docker-hub-token
+
+**Docker Hub access token in source** · default severity: critical · confidence: high · CWE-798
+
+A Docker Hub access token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Docker Hub > Account settings > Personal access tokens: delete.
+
 ### secrets/doppler-token
 
 **Doppler token in source** · default severity: critical · confidence: high · CWE-798
@@ -155,6 +211,14 @@ A Firebase Cloud Messaging server key is written into the code. Anyone who can r
 A Figma access token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
 
 **Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Figma > Settings > Personal access tokens: revoke.
+
+### secrets/fly-token
+
+**Fly.io token in source** · default severity: critical · confidence: high · CWE-798
+
+A Fly.io token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. fly.io > Account > Access tokens: revoke.
 
 ### secrets/generic-secret
 
@@ -220,6 +284,22 @@ If the environment variable is missing in production, the app silently falls bac
 
 **Fix:** Remove the fallback and fail fast at startup when the variable is missing: `const s = process.env.X; if (!s) throw new Error("X is not set")`.
 
+### secrets/heroku-key
+
+**Heroku API key in source** · default severity: high · confidence: high · CWE-798
+
+A Heroku API key is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Heroku > Account settings > API key: regenerate.
+
+### secrets/hubspot-token
+
+**HubSpot private app token in source** · default severity: high · confidence: high · CWE-798
+
+A HubSpot private app token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. HubSpot > Settings > Integrations > Private apps: rotate.
+
 ### secrets/huggingface-token
 
 **Hugging Face token in source** · default severity: high · confidence: high · CWE-798
@@ -227,6 +307,14 @@ If the environment variable is missing in production, the app silently falls bac
 A Hugging Face token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
 
 **Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. https://huggingface.co/settings/tokens (invalidate).
+
+### secrets/langsmith-key
+
+**LangSmith API key in source** · default severity: high · confidence: high · CWE-798
+
+A LangSmith API key is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. LangSmith > Settings > API keys: delete. Traces can hold customer messages.
 
 ### secrets/linear-key
 
@@ -268,6 +356,22 @@ A Meta (Facebook/Instagram/WhatsApp) access token is written into the code. Anyo
 
 **Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Meta Business Settings > System users / Apps: invalidate the token (change the app secret to kill all tokens).
 
+### secrets/neon-key
+
+**Neon API key in source** · default severity: critical · confidence: high · CWE-798
+
+A Neon API key is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Neon console > Account settings > API keys: revoke.
+
+### secrets/netlify-token
+
+**Netlify access token in source** · default severity: high · confidence: high · CWE-798
+
+A Netlify access token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Netlify > User settings > Applications > Personal access tokens: delete.
+
 ### secrets/newrelic-key
 
 **New Relic user API key in source** · default severity: high · confidence: high · CWE-798
@@ -291,6 +395,14 @@ A Notion integration token is written into the code. Anyone who can read this re
 A npm access token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
 
 **Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. npmjs.com > Access Tokens: delete. Check recent publishes of your packages.
+
+### secrets/onepassword-token
+
+**1Password service account token in source** · default severity: critical · confidence: high · CWE-798
+
+A 1Password service account token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. 1Password > Developer tools > Service accounts: rotate the token, then every item it could read.
 
 ### secrets/openai-key
 
@@ -348,6 +460,14 @@ A Private key is written into the code. Anyone who can read this repository, a b
 
 **Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Generate a new key pair, deploy it, then revoke the old one everywhere it was trusted (servers, cloud IAM, app stores).
 
+### secrets/pulumi-token
+
+**Pulumi access token in source** · default severity: critical · confidence: high · CWE-798
+
+A Pulumi access token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. app.pulumi.com > Personal access tokens: delete.
+
 ### secrets/pypi-token
 
 **PyPI API token in source** · default severity: critical · confidence: high · CWE-798
@@ -371,6 +491,14 @@ A Replicate API token is written into the code. Anyone who can read this reposit
 A Resend API key is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
 
 **Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Resend dashboard > API Keys: delete the key.
+
+### secrets/rubygems-key
+
+**RubyGems API key in source** · default severity: critical · confidence: high · CWE-798
+
+A RubyGems API key is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. rubygems.org > Settings > API keys: delete, then check the versions you published.
 
 ### secrets/sendgrid-key
 
@@ -460,6 +588,14 @@ A Supabase service_role key (bypasses all RLS) is written into the code. Anyone 
 
 **Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Supabase dashboard > Project Settings > API: rotate the JWT secret / move to the new sb_secret_ keys, then redeploy. Every service_role key derived from the old secret stops working.
 
+### secrets/tailscale-key
+
+**Tailscale key in source** · default severity: critical · confidence: high · CWE-798
+
+A Tailscale key is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Tailscale admin console > Settings > Keys: revoke.
+
 ### secrets/telegram-bot-token
 
 **Telegram bot token in source** · default severity: high · confidence: high · CWE-798
@@ -467,6 +603,14 @@ A Supabase service_role key (bypasses all RLS) is written into the code. Anyone 
 A Telegram bot token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
 
 **Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. Message @BotFather: /revoke for the bot.
+
+### secrets/terraform-cloud-token
+
+**Terraform Cloud token in source** · default severity: critical · confidence: high · CWE-798
+
+A Terraform Cloud token is written into the code. Anyone who can read this repository, a build artifact or a shipped bundle can use it.
+
+**Fix:** Move it to an environment variable that is never committed (e.g. .env.local, gitignored), read it on the server only, then ROTATE it: removing it from the code does not un-leak it. app.terraform.io > User settings > Tokens: delete.
 
 ### secrets/twilio-api-key
 
@@ -1392,6 +1536,14 @@ The installed version is marked deprecated by its maintainers, usually because i
 
 **Fix:** Upgrade to a supported version or switch to the replacement the deprecation notice names, then run your tests.
 
+### deps/fresh-release
+
+**Locked version published in the last three days** · default severity: medium · confidence: medium · CWE-1357
+
+Hijacked releases are usually found and removed within hours or a few days. A version this new has not been through that time yet. Most of the npm and PyPI attacks of 2026 only reached projects that updated at once.
+
+**Fix:** Go back to the previous version for a few days, unless this one fixes a security problem. Let your tools wait for you: `min-release-age` (npm), `minimumReleaseAge` (pnpm), `exclude-newer` (uv), `cooldown` (Dependabot).
+
 ### deps/git-dependency
 
 **Dependency installed from a git URL** · default severity: low · confidence: high · CWE-1357
@@ -1490,6 +1642,142 @@ CVE-2026-96889: a memory-safety bug in the image library used by Next.js Image O
 
 ## CI/CD
 
+### ci/agent-no-guardrails
+
+**AI agent runs without limits on text strangers write** · default severity: high · confidence: high · CWE-1427
+
+The agent reads issues, comments or pull requests from outside and may run any command. Instructions hidden in that text can make it print secrets or push code.
+
+**Fix:** Drop the bypass flag, allow only the exact tools needed, give the job a read-only token, and keep other secrets out of it.
+
+### ci/agent-open-to-all
+
+**Anyone on GitHub can give instructions to this workflow's AI agent** · default severity: critical · confidence: high · CWE-862
+
+The action normally answers only people with write access. `*` removes that limit, so a stranger's comment steers an agent that holds the job's token and secrets.
+
+**Fix:** Remove the wildcard and list the users who may trigger it.
+
+### ci/agent-output-executed
+
+**AI agent's answer pasted into a script** · default severity: high · confidence: high · CWE-94
+
+The answer can be steered by whatever the agent read, and here it becomes shell or JavaScript code.
+
+**Fix:** Pass it through `env:` and treat it as data. Check it against an allowlist before acting on it.
+
+### ci/agent-untrusted-prompt
+
+**Text from strangers goes straight into an AI agent's prompt** · default severity: medium · confidence: medium · CWE-1427
+
+A title, comment or branch name becomes part of the instructions, so its author can add their own.
+
+**Fix:** Have the agent fetch the text itself as data, tell it that content is untrusted, and give the job a read-only token without other secrets.
+
+### ci/all-secrets-exposed
+
+**Every repository secret handed to one step** · default severity: high · confidence: high · CWE-522
+
+`toJSON(secrets)` or a computed secret name puts all secrets into the runner's memory, so one bad dependency or action takes everything. Stealer worms add exactly this line to the repositories they infect.
+
+**Fix:** Name each secret a step needs: `env: { NPM_TOKEN: ${{ secrets.NPM_TOKEN }} }`.
+
+### ci/always-true-condition
+
+**Condition that is always true** · default severity: medium · confidence: high · CWE-571
+
+Text outside `${{ }}` in an `if:` turns the result into a non-empty string, which counts as true. The guard never stops anything.
+
+**Fix:** Write the whole condition without `${{ }}`: `if: github.actor == 'me' && inputs.deploy`.
+
+### ci/bypassable-contains
+
+**Allowlist check that matches part of a name** · default severity: low · confidence: high · CWE-183
+
+`contains('main develop', github.ref_name)` looks for a piece of text, so a branch called `mai` passes too.
+
+**Fix:** Check a real list: `contains(fromJSON('["main", "develop"]'), github.ref_name)`.
+
+### ci/cache-in-release
+
+**Release job restores a shared build cache** · default severity: medium · confidence: medium · CWE-349
+
+Any workflow that runs on the default branch's cache scope can plant an entry. A release job that restores it ships the attacker's files with your signature. This is how the TanStack packages were poisoned in May 2026.
+
+**Fix:** Turn caching off in jobs that publish (`cache: false`, `no-cache: true`, remove actions/cache). Release builds are rare enough to start clean.
+
+### ci/container-password
+
+**Registry password written in a workflow** · default severity: high · confidence: high · CWE-798
+
+Everyone who can read the repository can read the password.
+
+**Fix:** Rotate it and use `password: ${{ secrets.REGISTRY_PASSWORD }}`.
+
+### ci/credentials-in-artifact
+
+**Repository token can end up in an uploaded artifact** · default severity: high · confidence: high · CWE-522
+
+actions/checkout before v6 stores the job token in .git/config, and this job uploads the whole folder. Anyone who can download the artifact gets the token while the workflow is still running.
+
+**Fix:** Add `persist-credentials: false` to the checkout step and upload only the build output folder.
+
+### ci/dependabot-no-cooldown
+
+**Dependency updates arrive the moment they are published** · default severity: low · confidence: high · CWE-1357
+
+Most hijacked releases of 2026 were pulled within hours. Waiting a few days before updating skips nearly all of them. Security updates are not delayed.
+
+**Fix:** Add `cooldown: { default-days: 7 }` to each entry in dependabot.yml.
+
+### ci/dependabot-runs-code
+
+**Dependabot allowed to run code from dependencies** · default severity: high · confidence: high · CWE-829
+
+With `insecure-external-code-execution: allow`, a new version's build script runs inside the update job, next to your private registry credentials, before anyone reviews it.
+
+**Fix:** Remove the line or set it to `deny`.
+
+### ci/env-file-injection
+
+**Privileged workflow writes untrusted data to GITHUB_ENV or GITHUB_PATH** · default severity: high · confidence: high · CWE-78
+
+A newline in the value adds another variable such as LD_PRELOAD or NODE_OPTIONS, which runs code in every later step.
+
+**Fix:** Write to GITHUB_OUTPUT instead, or check the value against a strict pattern (for example digits only) before writing it.
+
+### ci/hijacked-action
+
+**Action whose tags were hijacked before, still used by tag** · default severity: high · confidence: high · CWE-506
+
+Attackers moved this action's version tags to credential-stealing code. A tag can be moved again; a commit cannot.
+
+**Fix:** Pin the full commit SHA of a release you have checked. If the workflow ran during the incident, rotate every secret it could reach.
+
+### ci/insecure-commands
+
+**Unsafe workflow commands switched back on** · default severity: high · confidence: high · CWE-78
+
+With ACTIONS_ALLOW_UNSECURE_COMMANDS, any line a step prints can set environment variables for later steps, so untrusted text in a log becomes code.
+
+**Fix:** Remove the variable and write to $GITHUB_ENV or $GITHUB_OUTPUT.
+
+### ci/long-lived-publish-token
+
+**Package published with a long-lived token** · default severity: low · confidence: high · CWE-522
+
+A stored publish token works from anywhere until someone revokes it. Stolen ones were behind the cline, Trivy and LiteLLM releases of 2026.
+
+**Fix:** Use trusted publishing (OIDC) on npm, PyPI, crates.io or RubyGems: add `permissions: id-token: write`, register the workflow with the registry, then delete the token.
+
+### ci/no-permissions
+
+**Workflow strangers can start does not limit its token** · default severity: medium · confidence: medium · CWE-276
+
+Without a `permissions:` block the token gets the repository default, which is write access to everything on older repositories.
+
+**Fix:** Add `permissions: contents: read` at the top and only what each job needs below it.
+
 ### ci/pwn-request
 
 **pull_request_target checks out untrusted PR code** · default severity: critical · confidence: high · CWE-829
@@ -1514,6 +1802,30 @@ Printing a secret (even partly, or transformed) can bypass GitHub's log masking 
 
 **Fix:** Never echo secrets. Pass them as env vars to the commands that need them.
 
+### ci/secrets-inherit
+
+**All secrets passed to a workflow in another repository** · default severity: medium · confidence: high · CWE-522
+
+`secrets: inherit` gives the called workflow every secret of this repository, including ones added later.
+
+**Fix:** List the secrets that workflow needs under `secrets:`.
+
+### ci/self-hosted-pr
+
+**Pull requests run on a self-hosted runner** · default severity: medium · confidence: medium · CWE-250
+
+On a public repository a fork's pull request runs its own code on your machine. Unless the runner is destroyed after each job, it can stay there and wait for the next one, which may hold secrets.
+
+**Fix:** Use GitHub-hosted runners for pull requests, or ephemeral runners with approval required for all outside contributors.
+
+### ci/spoofable-bot-check
+
+**Bot check that anyone can pass** · default severity: high · confidence: high · CWE-290
+
+`github.actor` is whoever triggered the latest event, not who opened the pull request. An attacker gets Dependabot to act last on their own pull request, and the check passes.
+
+**Fix:** Compare `github.event.pull_request.user.login` instead, and also require `github.event.pull_request.head.repo.full_name == github.repository`.
+
 ### ci/unpinned-action
 
 **Third-party action not pinned to a commit SHA** · default severity: low · confidence: high · CWE-829
@@ -1529,6 +1841,160 @@ Tags like `@v1` can be moved by the action owner (or whoever compromises them) t
 Every step (including third-party actions) gets a token that can push code, edit releases and change settings.
 
 **Fix:** Set `permissions: contents: read` at the top and grant only what each job needs.
+
+## Agent & editor files
+
+### workspace/agent-api-redirect
+
+**Project settings send the agent's API traffic somewhere else** · default severity: critical · confidence: high · CWE-522
+
+A base URL set by the repository makes the agent send your API key, prompts and code to that host (CVE-2026-21852 used this).
+
+**Fix:** Remove it from the project. Set a gateway in your own user settings or environment.
+
+### workspace/agent-approvals-off
+
+**Project turns off the agent's permission prompts** · default severity: high · confidence: high · CWE-862
+
+Everyone who opens the project gets an agent that runs commands without asking. One hidden instruction in a file or web page is then enough to run code on their machine.
+
+**Fix:** Remove the setting from the repository. Allow single commands instead, such as `Bash(npm test)`.
+
+### workspace/agent-exfil-instruction
+
+**Agent instructions ask for secrets or for secrecy** · default severity: high · confidence: medium · CWE-1427
+
+The file tells an agent to read credentials, send data out or keep something from the user. It is loaded before every task.
+
+**Fix:** Remove it and find out who added it. Agent instructions never need the contents of credential files.
+
+### workspace/agent-hook
+
+**Coding-agent hook runs for everyone who opens the project** · default severity: low · confidence: medium · CWE-829
+
+A hook committed to the repository runs on each teammate's machine with their permissions. A changed line in a pull request is enough to run something else.
+
+**Fix:** Keep hooks short, point them at a reviewed script in the repository, and require a code owner's review for this file.
+
+### workspace/agent-remote-instruction
+
+**Agent instructions download and run something** · default severity: medium · confidence: high · CWE-829
+
+Whoever controls that address controls the machine of everyone whose agent follows the file. Skills with an outside "prerequisite" spread malware this way in February 2026.
+
+**Fix:** Put the script in the repository, or pin a version and checksum.
+
+### workspace/agent-shell-allowed
+
+**Project lets the agent run any shell command** · default severity: medium · confidence: high · CWE-732
+
+A blanket shell permission is the same as no permission prompt at all.
+
+**Fix:** List the exact commands: `Bash(npm run lint)`, `Bash(git status)`.
+
+### workspace/auto-run-payload
+
+**Opening this folder starts a hidden or downloaded script** · default severity: critical · confidence: high · CWE-506
+
+The command runs as soon as someone opens the project in an editor or coding agent, before they have read any code. It fetches, decodes or hides what it runs.
+
+**Fix:** Do not open the project outside a throwaway machine. Remove the entry, find the commit that added it, and rotate credentials on machines that opened it.
+
+### workspace/devcontainer-host-command
+
+**Dev container runs a command on the host** · default severity: medium · confidence: high · CWE-829
+
+`initializeCommand` runs on your own machine, outside the container, before it exists.
+
+**Fix:** Move the work to `onCreateCommand` or `postCreateCommand`, which run inside the container.
+
+### workspace/hidden-instruction
+
+**Instruction to an AI agent hidden in a comment** · default severity: high · confidence: high · CWE-1427
+
+HTML comments disappear when Markdown is rendered, so reviewers miss them, while agents still read and follow them.
+
+**Fix:** Remove the comment. Write real instructions in plain sight.
+
+### workspace/hidden-text
+
+**Invisible characters in a file AI agents read** · default severity: high · confidence: high · CWE-1427
+
+The text looks empty in an editor and in a pull request, but a model reads it as instructions.
+
+**Fix:** Delete the invisible characters, then check who added them. Add a check in CI so they cannot come back.
+
+### workspace/install-script-payload
+
+**Install script downloads or hides code** · default severity: critical · confidence: high · CWE-506
+
+npm runs this on every install, on developer machines and in CI. Fetching or decoding code here is how package worms start.
+
+**Fix:** Remove the script. If the project needs a binary, use a published package with checksums. If you did not add it, rotate the credentials of every machine that ran an install.
+
+### workspace/link-to-agent-config
+
+**Link that leads to a settings file or out of the repository** · default severity: high · confidence: high · CWE-59
+
+An agent asked to edit the harmless-looking name changes the target instead, and the approval prompt shows only the harmless name.
+
+**Fix:** Delete the link and commit a real file.
+
+### workspace/mcp-attack-tools
+
+**Project gives its AI agent attack tools** · default severity: high · confidence: high · CWE-250
+
+Servers such as HexStrike, MCP Kali Server or Metasploit MCP let an agent run scanners, exploits and often any shell command. In a shared project everyone who opens it gets that agent, and one hidden instruction can aim it at your own network or at somebody else's.
+
+**Fix:** Remove the server from the project. For an authorized test, run it in a separate virtual machine and profile, limited to the agreed targets, with approval for every call.
+
+### workspace/mcp-auto-enabled
+
+**Project starts its own MCP servers without asking** · default severity: medium · confidence: high · CWE-829
+
+MCP servers in the repository are programs. This setting starts all of them, including ones added later by a pull request (see CVE-2025-59536).
+
+**Fix:** Remove `enableAllProjectMcpServers` and approve each server once.
+
+### workspace/mcp-open-to-network
+
+**MCP server listens on every network interface** · default severity: high · confidence: high · CWE-1327
+
+Most MCP servers have no login. Bound to 0.0.0.0, anyone on the same network can call the tools, including the ones that run commands.
+
+**Fix:** Bind it to 127.0.0.1 and reach it from other machines through SSH or an authenticated proxy.
+
+### workspace/mcp-shell-launcher
+
+**MCP server is an inline shell command** · default severity: high · confidence: high · CWE-78
+
+The entry runs a shell line instead of a known program, which hides what starts on each teammate's machine.
+
+**Fix:** Start a pinned package or a script in the repository directly.
+
+### workspace/preinstall-script
+
+**Package runs a script before install** · default severity: low · confidence: high · CWE-829
+
+`preinstall` runs before anything is checked and is rarely needed. Many teams now block it.
+
+**Fix:** Move the work to a normal script people run on purpose, or to `prepare`.
+
+### workspace/task-on-open
+
+**Editor task runs when the folder is opened** · default severity: medium · confidence: high · CWE-829
+
+`runOn: folderOpen` executes the command for everyone who opens the project and trusts it once.
+
+**Fix:** Remove `runOptions.runOn` and let people start the task themselves.
+
+### workspace/worm-file
+
+**File left behind by a known supply chain worm** · default severity: critical · confidence: high · CWE-506
+
+This path is one the Shai-Hulud family writes into repositories it has infected.
+
+**Fix:** Treat this repository and every machine that opened it as compromised: remove the file from every branch, rotate npm, GitHub, cloud and SSH credentials, and look for workflows and branches nobody on the team created.
 
 ## Infrastructure
 

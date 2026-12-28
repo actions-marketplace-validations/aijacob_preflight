@@ -353,6 +353,9 @@ CORS: explicit origins when credentials are involved. TLS: never disable verific
 - Next.js: stay on the latest patch of a supported line (16.x Active LTS, 15.5.x Maintenance LTS) and apply the scheduled monthly security releases.
 - `npm audit fix` (or the pnpm/yarn equivalent), then re-run `preflight --deps`.
 - Remove nonexistent or suspicious packages; confirm names on npmjs.com (author, downloads, repository).
+- Fix flaws marked "attackers are known to use this" (CISA's list) first, whatever their score.
+- Wait a few days before taking a new version: `minimumReleaseAge: 4320` in `pnpm-workspace.yaml`, `min-release-age=3` in `.npmrc` (npm 11.10+), `cooldown: default-days: 7` in `dependabot.yml`.
+- Install in CI with `--ignore-scripts` where the project allows it.
 - Commit the lockfile, use `npm ci` in CI, avoid `*`/`latest`, pin git dependencies to a commit SHA.
 
 ## 12. Docker, compose and CI
@@ -363,8 +366,24 @@ CORS: explicit origins when credentials are involved. TLS: never disable verific
   - Untrusted input goes through env vars: `env: TITLE: ${{ github.event.issue.title }}` then `"$TITLE"`.
   - `permissions: contents: read` at the top; grant more per job.
   - Pin third-party actions to a full commit SHA.
-  - Never check out PR code in `pull_request_target` workflows.
+  - Never check out PR code in `pull_request_target` workflows. Split them: a `pull_request` job builds with no secrets and uploads the result, a `workflow_run` job with the token reads it as data.
+  - Write to `GITHUB_ENV`, `GITHUB_PATH` and `GITHUB_OUTPUT` only values you made yourself, never text from a pull request, issue or branch name.
+  - `actions/checkout` with `persist-credentials: false` in any job that uploads the workspace.
+  - No shared cache (`actions/cache`, `cache: npm`) in a job that publishes. A pull request may have filled it.
+  - Check bots with `github.event.pull_request.user.login`, not `github.actor`.
+  - An action whose tag was hijacked before (`ci/hijacked-action`): pin the SHA of a known good release, then rotate every secret the workflow could read during the affected dates.
+  - Publish with OIDC (npm and PyPI trusted publishing) and delete the long-lived token.
+  - AI agents in workflows: run only for people with write access, no shell or only named commands, `contents: read`, and pass issue text as a file marked as data, never inside the prompt template.
   - Never echo secrets.
+
+### Agent and editor files (`workspace/*`)
+
+- `worm-file`, `auto-run-payload`, `install-script-payload`: treat as a break-in. Do not run anything. Remove the file or entry from every branch, find the commit and the account that added it, and rotate npm, GitHub, cloud and AI keys from a clean machine.
+- `hidden-text`: `preflight --fix` deletes the characters. Then read `git blame` on that line and tell the user what the hidden text said.
+- `agent-api-redirect`, `agent-approvals-off`, `agent-shell-allowed`, `mcp-auto-enabled`: delete the setting from the project. Whoever wants it can put it in their own user settings.
+- `mcp-attack-tools`, `mcp-open-to-network`: take the server out of the shared file, bind it to `127.0.0.1`, and keep it on an isolated machine.
+- `agent-hook`, `task-on-open`, `devcontainer-host-command`: keep only what the team needs, point it at a script that is reviewed like code, and add the file to `CODEOWNERS`.
+- `link-to-agent-config`: replace the link with a real file.
 
 ## 13. Validation, login hardening, CSRF, reset links, uploads and logging
 

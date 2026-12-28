@@ -229,9 +229,9 @@ function instructions(path, lines) {
     if (open >= 0 && comment === null && !fence) comment = { at: i, text: '' };
     if (comment) {
       comment.text += `${l.slice(comment.text ? 0 : open)}\n`;
-      if (l.includes('-->') || i - comment.at > 60) {
+      if (/--!?>/.test(l) || i - comment.at > 60 || i === lines.length - 1) {
         const t = comment.text;
-        if ((EXFIL.test(t) || SECRECY.test(t) || PIPE_TO_SHELL.test(t) || DECODE.test(t))) push('hidden-instruction', comment.at, `\`${t.replace(/<!--|-->/g, '').replace(/\s+/g, ' ').trim().slice(0, 110)}\``);
+        if (EXFIL.test(t) || SECRECY.test(t) || PIPE_TO_SHELL.test(t) || DECODE.test(t)) push('hidden-instruction', comment.at, `\`${t.slice(4).split(/--!?>/)[0].replace(/\s+/g, ' ').trim().slice(0, 110)}\``);
         comment = null;
       }
       continue;

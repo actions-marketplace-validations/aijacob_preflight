@@ -5,7 +5,7 @@ description: Pre-launch security audit for AI-built and vibe-coded apps. Works t
 
 # preflight
 
-A security audit that runs before you ship. The bundled scanner (`scripts/preflight.mjs`, Node 18+, zero dependencies) checks code against 224 rules grouped into a 27-point checklist. This file tells you how to go through that checklist one item at a time, fix, test every fix and report.
+A security audit that runs before you ship. The bundled scanner (`scripts/preflight.mjs`, Node 18+, zero dependencies) checks code against 282 rules grouped into a 27-point checklist. This file tells you how to go through that checklist one item at a time, fix, test every fix and report.
 
 Paths below are relative to this skill's folder. Run the scanner with `node <skill-dir>/scripts/preflight.mjs`, where `<skill-dir>` is the directory that contains this SKILL.md.
 
@@ -19,6 +19,7 @@ Paths below are relative to this skill's folder. Run the scanner with `node <ski
 | A check before committing | `preflight --staged` |
 | A check of a PR or branch | `preflight --diff origin/main` |
 | A check of the live site | `preflight probe https://their-site.com` (add `--owner` only when they own it) |
+| "Is this repo safe to open?", a cloned or downloaded project, a take-home task | Step 1 only, **without installing anything or opening the folder in an editor**, then read the `workspace/*`, `ci/*` and `deps/*` findings to them. Any critical `workspace/*` finding means: do not open it |
 | A threat model | `preflight threat-model <project> -o <project>/THREAT-MODEL.md`, then fill in the TODO lines with them |
 | A deep, full or AI review; logic bugs; "review every file" | The checklist audit first, then the deep review in `references/deep-review.md` |
 | Secure patterns while writing new code, or a diff review before merge | `references/secure-coding.md` (write-time companion to the audit) |
@@ -102,7 +103,8 @@ Next time, `preflight review plan --stale-only` reviews only files changed since
 preflight rules                  # every rule with id and severity
 preflight explain <rule-id>      # why it matters and how to fix
 preflight --compare before.json  # what changed since an earlier --json report
-preflight --fix                  # gitignore env files, untrack committed .env, create .env.example
+preflight --fix                  # gitignore env files, untrack committed .env, create .env.example,
+                                 # delete invisible characters in agent files, add a Dependabot cooldown
 preflight --baseline .preflight-baseline.json --update-baseline   # accept current findings, fail only on new ones
 preflight init --ci --hook       # GitHub Action + git pre-commit hook
 preflight init --review          # AI review of every pull request (GitHub Actions)

@@ -22,6 +22,7 @@ defineRules([
   { id: 'deps/possible-typosquat', category: 'deps', severity: 'medium', confidence: 'medium', title: 'Dependency name one typo away from a popular package', why: 'Malicious packages are published under near-identical names to popular ones (typosquatting), and AI assistants sometimes invent plausible package names that attackers then register (slopsquatting).', fix: 'Confirm the exact package name on npmjs.com (author, downloads, repository) and replace it with the real one if it is a typo.', cwe: 'CWE-1357' },
   { id: 'deps/nonexistent-package', category: 'deps', severity: 'critical', title: 'Dependency does not exist on the registry', why: 'This package name is not on the public registry. If it was suggested by an AI, anyone can register it tomorrow with malware inside, and your next install will run it.', fix: 'Remove it or replace it with the real package. If it is a private package, scope it (`@yourorg/name`) and configure the registry in .npmrc.', cwe: 'CWE-1357' },
   { id: 'deps/very-new-package', category: 'deps', severity: 'medium', confidence: 'medium', title: 'Dependency published very recently', why: 'Brand-new packages have no track record. Most malicious packages are caught within days of publishing.', fix: 'Check the author, repository and source before trusting it, or wait for it to mature.', cwe: 'CWE-1357' },
+  { id: 'deps/fresh-release', category: 'deps', severity: 'medium', confidence: 'medium', title: 'Locked version published in the last three days', why: 'Hijacked releases are usually found and removed within hours or a few days. A version this new has not been through that time yet. Most of the npm and PyPI attacks of 2026 only reached projects that updated at once.', fix: 'Go back to the previous version for a few days, unless this one fixes a security problem. Let your tools wait for you: `min-release-age` (npm), `minimumReleaseAge` (pnpm), `exclude-newer` (uv), `cooldown` (Dependabot).', cwe: 'CWE-1357' },
   { id: 'deps/unpinned-version', category: 'deps', severity: 'medium', title: 'Dependency allows any version', why: '`*`, `latest` or an empty range installs whatever is published next, including a compromised release.', fix: 'Pin a caret range (`^1.2.3`) and commit your lockfile.', cwe: 'CWE-1357' },
   { id: 'deps/git-dependency', category: 'deps', severity: 'low', title: 'Dependency installed from a git URL', why: 'Git dependencies bypass registry security checks and can change under you if not pinned to a commit.', fix: 'Use a published version, or pin the git dependency to a full commit SHA.', cwe: 'CWE-1357' },
   { id: 'deps/deprecated-package', category: 'deps', severity: 'medium', title: 'Deprecated dependency', why: 'The installed version is marked deprecated by its maintainers, usually because it is unmaintained, insecure or replaced. It will not get security fixes.', fix: 'Upgrade to a supported version or switch to the replacement the deprecation notice names, then run your tests.', cwe: 'CWE-1104' },
@@ -307,7 +308,7 @@ export async function verifyRegistry(ctx) {
     while (i < names.length) {
       const name = names[i++];
       const enc = name.startsWith('@') ? `@${encodeURIComponent(name.slice(1))}` : encodeURIComponent(name);
-      const r = await getJson(`https://registry.npmjs.org/${enc}`, POPULAR_SET.has(name) ? { accept: 'application/vnd.npm.install-v1+json' } : {});
+      const r = await getJson(`https://registry.npmjs.org/${enc}`, {});
       const f = ctx.fileMap.get(ctx.deps.get(name).pkgPath);
       const squat = typosquatOf(name);
       if (r.status === 404) {
@@ -333,7 +334,12 @@ export async function verifyRegistry(ctx) {
         const noRepo = !r.json.repository;
         if (squat && (ageDays < 180 || noRepo)) {
           out.push(finding('deps/possible-typosquat', { file: f, line: lineOfDep(f, name), severity: 'high', message: `\`${name}\` is one character away from \`${squat}\` and is ${ageDays < 180 ? `only ${Math.round(ageDays)} days old` : 'missing a source repository'}. Did you mean \`${squat}\`?`, matchKey: name }));
-        } else if (ageDays < 30) out.push(finding('deps/very-new-package', { file: f, line: lineOfDep(f, name), message: `\`${name}\` was first published ${Math.max(0, Math.round(ageDays))} day(s) ago.`, matchKey: name }));
+        }
+        const locked = lockedVersions(ctx, name)[0];
+        const released = locked && r.json.time[locked];
+        const hours = released ? (Date.now() - Date.parse(released)) / 36e5 : null;
+        if (hours !== null && hours >= 0 && hours < 72) out.push(finding('deps/fresh-release', { file: f, line: lineOfDep(f, name), message: `\`${name}@${locked}\` was published ${hours < 48 ? `${Math.max(1, Math.round(hours))} hour(s)` : `${Math.round(hours / 24)} days`} ago.`, matchKey: `fresh:${name}@${locked}` }));
+        if (!squat && ageDays < 30) out.push(finding('deps/very-new-package', { file: f, line: lineOfDep(f, name), message: `\`${name}\` was first published ${Math.max(0, Math.round(ageDays))} day(s) ago.`, matchKey: name }));
       } else if (r.status !== 200) unreachable++;
     }
   };

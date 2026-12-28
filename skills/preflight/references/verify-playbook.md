@@ -98,7 +98,7 @@ After `npm uninstall`, `npm run build` and the tests still pass. The re-scan sho
 For each leaked key: the provider dashboard shows it revoked, and a request with the old key fails (e.g. `curl https://api.openai.com/v1/models -H "Authorization: Bearer <old key>"` returns 401). The app works with the new key from env. Only the user can do this: ask, then record their answer.
 
 **26. Full security review** (review)  
-Every item in `fort-knox-review.md` is marked verified (with file and line) or explicitly accepted by the user.
+No open `ci/*` or `workspace/*` finding at high or critical. Every item in `fort-knox-review.md` is marked verified (with file and line) or explicitly accepted by the user.
 
 **27. Test + report** (report)  
 Step 0 above passed, every runtime test that could run has a result, and the report lists Fixed, Open and Verified.

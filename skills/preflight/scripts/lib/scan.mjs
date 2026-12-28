@@ -21,6 +21,7 @@ import { checkGit, scanHistory } from './rules/git.mjs';
 import { checkReady } from './rules/ready.mjs';
 import { checkHardening } from './rules/hardening.mjs';
 import { checkTrust } from './rules/trust.mjs';
+import { checkPipeline } from './rules/pipeline.mjs';
 import { loadConfig, applySuppressions, loadBaseline } from './suppress.mjs';
 import { score } from './score.mjs';
 import { buildChecklist, checklistSummary, compare, loadPrevious } from './checklist.mjs';
@@ -45,6 +46,7 @@ const CHECKERS = [
   ['lifecycle', checkLifecycle],
   ['outliers', checkOutliers],
   ['trust', checkTrust],
+  ['pipeline', checkPipeline],
 ];
 
 export async function runScan(rootArg, options = {}) {
@@ -60,7 +62,7 @@ export async function runScan(rootArg, options = {}) {
     options.verifyDeps = true;
   }
 
-  const { files: allFiles, git, truncated } = collectFiles(root, { ignore });
+  const { files: allFiles, git, truncated, links } = collectFiles(root, { ignore });
   if (truncated) notes.push('Very large project: 30,000 files were scanned, chosen by importance (manifests, lockfiles, config and app code before tests, docs and assets). Scan a sub-folder to cover the rest.');
 
   // Narrow the target set for --staged / --diff while keeping full project context.
@@ -75,6 +77,7 @@ export async function runScan(rootArg, options = {}) {
 
   const ctx = buildContext(root, allFiles, git, options);
   ctx.truncated = truncated;
+  ctx.links = links;
   // Say what was not read, so a quiet result is never mistaken for a clean one.
   const tooBig = ctx.files.filter((f) => !f.isLockfile && !f.isBuilt && f.lang !== 'text' && f.size > MAX_BYTES);
   if (tooBig.length) notes.push(`${tooBig.length} file${tooBig.length > 1 ? 's are' : ' is'} larger than ${Math.round(MAX_BYTES / 1e6 * 10) / 10} MB and ${tooBig.length > 1 ? 'were' : 'was'} not scanned (usually generated or minified code): ${tooBig.slice(0, 3).map((f) => f.path).join(', ')}${tooBig.length > 3 ? ', ...' : ''}.`);

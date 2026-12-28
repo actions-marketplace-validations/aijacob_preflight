@@ -64,5 +64,23 @@ Where to revoke or rotate each credential type preflight detects. Rotate first, 
 | Postman API key | `secrets/postman-key` | high | Postman > Settings > API keys: revoke. |
 | Cloudinary URL with API secret | `secrets/cloudinary-url` | high | Cloudinary console > Settings > API keys: generate a new pair and delete the old one. |
 | Vercel Blob read-write token | `secrets/vercel-blob-token` | high | Vercel dashboard > Storage > Blob store > Settings: rotate the token. |
+| Docker Hub access token | `secrets/docker-hub-token` | critical | Docker Hub > Account settings > Personal access tokens: delete. |
+| RubyGems API key | `secrets/rubygems-key` | critical | rubygems.org > Settings > API keys: delete, then check the versions you published. |
+| crates.io API token | `secrets/crates-io-token` | critical | crates.io > Account settings > API tokens: revoke. |
+| CircleCI API token | `secrets/circleci-token` | high | CircleCI > User settings > Personal API tokens: delete. |
+| Cloudflare API token | `secrets/cloudflare-token` | critical | Cloudflare dashboard > My profile > API tokens: roll or delete. |
+| Azure app client secret | `secrets/azure-client-secret` | critical | Azure portal > App registrations > Certificates & secrets: delete the secret. |
+| Amazon Bedrock API key | `secrets/aws-bedrock-key` | critical | AWS console > Bedrock > API keys: delete, then check usage. |
+| Databricks access token | `secrets/databricks-token` | critical | Databricks > Settings > Developer > Access tokens: revoke. |
+| Terraform Cloud token | `secrets/terraform-cloud-token` | critical | app.terraform.io > User settings > Tokens: delete. |
+| Pulumi access token | `secrets/pulumi-token` | critical | app.pulumi.com > Personal access tokens: delete. |
+| Tailscale key | `secrets/tailscale-key` | critical | Tailscale admin console > Settings > Keys: revoke. |
+| 1Password service account token | `secrets/onepassword-token` | critical | 1Password > Developer tools > Service accounts: rotate the token, then every item it could read. |
+| Fly.io token | `secrets/fly-token` | critical | fly.io > Account > Access tokens: revoke. |
+| Heroku API key | `secrets/heroku-key` | high | Heroku > Account settings > API key: regenerate. |
+| Netlify access token | `secrets/netlify-token` | high | Netlify > User settings > Applications > Personal access tokens: delete. |
+| Neon API key | `secrets/neon-key` | critical | Neon console > Account settings > API keys: revoke. |
+| LangSmith API key | `secrets/langsmith-key` | high | LangSmith > Settings > API keys: delete. Traces can hold customer messages. |
+| HubSpot private app token | `secrets/hubspot-token` | high | HubSpot > Settings > Integrations > Private apps: rotate. |
 
 After rotating: update the value in your hosting provider environment settings and in `.env.local`, redeploy, and confirm the old credential no longer works.

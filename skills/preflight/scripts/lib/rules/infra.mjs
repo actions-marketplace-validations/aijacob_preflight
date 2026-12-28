@@ -2,6 +2,7 @@
 import { defineRules, finding, matches } from './registry.mjs';
 import { view } from '../context.mjs';
 import { isPlaceholder } from '../util.mjs';
+import { workflowAudit } from './pipeline.mjs';
 
 defineRules([
   { id: 'infra/dockerfile-secret', category: 'infra', severity: 'high', title: 'Secret baked into a Docker image', why: 'ENV/ARG values are stored in the image layers and visible to anyone who can pull the image (`docker history`).', fix: 'Pass secrets at runtime (`docker run -e`, orchestrator secrets) or use BuildKit `--mount=type=secret` for build-time secrets.', cwe: 'CWE-538' },
@@ -89,7 +90,9 @@ export function checkInfra(ctx) {
     }
     if (f.lang === 'yaml' && /(^|\/)\.github\/workflows\/[^/]{1,800}\.ya?ml$/.test(f.path)) {
       const raw = v.raw;
-      if (/pull_request_target/.test(raw)) {
+      // A workflow that parses is judged as a whole in pipeline.mjs. These patterns are for the ones that do not.
+      const parsed = workflowAudit(f) !== null;
+      if (!parsed && /pull_request_target/.test(raw)) {
         const m = raw.match(/ref\s*:\s*\$\{\{\s*github\.event\.pull_request\.head\.(?:sha|ref)\s*\}\}|ref\s*:\s*refs\/pull\/\$\{\{[^}]{0,800}\}\}\/(?:merge|head)|github\.head_ref/);
         if (m && /actions\/checkout/.test(raw)) out.push(finding('ci/pwn-request', { file: f, index: m.index }));
       }
@@ -103,14 +106,14 @@ export function checkInfra(ctx) {
         if (rm) {
           inRun = true;
           runIndent = rm[1].length;
-          if (UNTRUSTED_CTX.test(rm[2])) out.push(finding('ci/script-injection', { file: f, line: i + 1, message: `\`run:\` interpolates ${rm[2].match(UNTRUSTED_CTX)[0]} directly into the shell.` }));
+          if (!parsed && UNTRUSTED_CTX.test(rm[2])) out.push(finding('ci/script-injection', { file: f, line: i + 1, message: `\`run:\` interpolates ${rm[2].match(UNTRUSTED_CTX)[0]} directly into the shell.` }));
           if (printsSecret(rm[2])) out.push(finding('ci/secret-in-logs', { file: f, line: i + 1 }));
           continue;
         }
         if (inRun) {
           if (line.trim() && indent <= runIndent) inRun = false;
           else {
-            const um = line.match(UNTRUSTED_CTX);
+            const um = !parsed && line.match(UNTRUSTED_CTX);
             if (um) out.push(finding('ci/script-injection', { file: f, line: i + 1, message: `\`run:\` script interpolates ${um[0]} directly into the shell.` }));
             if (printsSecret(line)) out.push(finding('ci/secret-in-logs', { file: f, line: i + 1 }));
           }

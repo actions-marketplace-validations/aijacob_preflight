@@ -180,6 +180,8 @@ The skill pairs this with a [verify playbook](skills/preflight/references/verify
 
 Full catalog: [docs/rules.md](docs/rules.md), or `preflight rules` and `preflight explain <rule-id>`.
 
+Writing new code or reviewing a diff before it merges? The [secure-coding companion](skills/preflight/references/secure-coding.md) is the write-time side of the same ground: the secure pattern for each class above, with risky/safe pairs, so the scanner finds nothing later.
+
 ## Threat model and deep review
 
 Patterns catch the common mistakes. The bugs that sink companies are often logic: the one route that forgot an ownership check, a refund that can be issued twice. preflight 1.2 adds the plumbing for an AI-driven review on top of the scanner.

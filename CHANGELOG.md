@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+Added
+- `references/secure-coding.md`: a write-time secure-coding companion to the audit. Covers input-into-sink (SQLi, XSS, SSRF, SSTI, deserialization, path traversal, uploads), auth and sessions, authorization (IDOR/BOLA, BFLA, mass assignment), CSRF and CORS, secrets and supply chain, transport and infra, mobile and game clients, and AI-app input/output handling, each cross-linked to the matching `fix-playbooks.md` recipe and `framework-defaults.md` note. Reached from a new row in the skill's mode table for writing new code or reviewing a diff before merge.
+
 ## 1.3.0 (2026-12-21)
 
 Trust, identity and race checks, drawn from a full security review of a production support desk. Run against that codebase before its fixes, the new rules point at the lines behind 10 of the confirmed bugs; after the fixes they report nothing.

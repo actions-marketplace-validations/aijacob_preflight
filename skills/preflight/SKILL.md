@@ -21,6 +21,7 @@ Paths below are relative to this skill's folder. Run the scanner with `node <ski
 | A check of the live site | `preflight probe https://their-site.com` (add `--owner` only when they own it) |
 | A threat model | `preflight threat-model <project> -o <project>/THREAT-MODEL.md`, then fill in the TODO lines with them |
 | A deep, full or AI review; logic bugs; "review every file" | The checklist audit first, then the deep review in `references/deep-review.md` |
+| Secure patterns while writing new code, or a diff review before merge | `references/secure-coding.md` (write-time companion to the audit) |
 
 ## The checklist audit
 
